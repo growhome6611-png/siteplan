@@ -307,6 +307,8 @@ function compareSchedules(previous, current) {
 function clearFieldState() {
   toggleExpandedChart(false);
   AppState.todayArea = '';
+  fieldEl('planArea').replaceChildren();
+  delete fieldEl('planArea').dataset.project;
   AppState.chartFocus = '';
   chartOrigin = { key: '' };
   comparedVersions = null;
@@ -316,11 +318,11 @@ function clearFieldState() {
   fieldEl('chartDate').value = '';
   fieldEl('todayArea').replaceChildren();
   delete fieldEl('todayArea').dataset.project;
-  for (const id of ['compareDialog', 'reportDialog', 'chartPrintDialog']) {
+  for (const id of ['compareDialog', 'reportDialog', 'chartPrintDialog', 'planPrintDialog']) {
     const dialog = fieldEl(id);
     if (dialog.open) dialog.close();
   }
-  for (const id of ['compareCurrent', 'compareStatus', 'compareResults', 'reportContent', 'chartPrintPages']) {
+  for (const id of ['compareCurrent', 'compareStatus', 'compareResults', 'reportContent', 'chartPrintPages', 'planPrintContent', 'planRows']) {
     fieldEl(id).replaceChildren();
   }
 }

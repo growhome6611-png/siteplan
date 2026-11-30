@@ -17,6 +17,7 @@
   <script defer src="/assets/xlsx.js"></script>
   <script defer src="/assets/app.js"></script>
   <script defer src="/assets/field.js"></script>
+  <script defer src="/assets/plans.js"></script>
   <link rel="stylesheet" href="/assets/schedule.css" />
   <style id="chartPrintSheet" media="not all">@page { size: A4 landscape; margin: 10mm; }</style>
   <script defer src="/assets/progress.js"></script>
@@ -69,7 +70,7 @@
   <input type="file" id="fileInput" accept=".mpp,.xml,.xlsx,.xls,.csv" class="hidden" />
 
   <!-- HEADER CỐ ĐỊNH TRÊN CÙNG -->
-  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
+  <header id="appHeader" class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
     <div class="max-w-screen-2xl mx-auto px-3.5 pt-3 pb-2.5">
       <!-- Dòng 1: Tên dự án & Nút thao tác -->
       <div class="flex items-start justify-between gap-2">
@@ -128,6 +129,7 @@
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 3h6l8 14-3 5H4l-3-5zM9 3l8 14m-2-14L7 17m-6 0h22"/></svg>
           Google Drive
         </button>
+        <span id="googleSessionBadge" class="text-xs font-semibold text-slate-500 dark:text-slate-300" role="status">Google · Đang kiểm tra phiên</span>
         <button id="installApp" type="button" class="drive-link rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cài ứng dụng</button>
       </div>
       <div id="progressToolbar" class="hidden mt-2 flex flex-wrap items-center gap-2">
@@ -198,8 +200,9 @@
 
     <!-- THANH CHUYỂN TAB (DANH SÁCH WBS / BIỂU ĐỒ GANTT) -->
     <div id="tabBar" class="hidden max-w-screen-2xl mx-auto px-3.5 border-t border-slate-100 dark:border-slate-800">
-      <div class="grid grid-cols-4 gap-1 py-1.5">
+      <div class="schedule-nav grid grid-cols-5 gap-1 py-1.5">
         <button id="tabTodayBtn" type="button" class="schedule-tab">Hôm nay</button>
+        <button id="tabPlanBtn" type="button" class="schedule-tab">Kế hoạch</button>
         <button id="tabListBtn" type="button"
           class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -303,6 +306,41 @@
         <select id="todayArea" class="field-button max-w-full"></select>
       </div>
       <div id="todayGroups" class="grid gap-3 xl:grid-cols-3"></div>
+    </section>
+
+    <section id="planSection" class="hidden space-y-3" aria-labelledby="planTitle">
+      <div class="field-card">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="planTitle" class="text-xl font-extrabold">Kế hoạch thi công</h2>
+          <button id="planPrintOpen" type="button" class="field-button plan-primary">In / Lưu PDF kế hoạch</button>
+        </div>
+        <div id="planPeriods" class="plan-periods mt-3" aria-label="Chọn kỳ kế hoạch">
+          <button type="button" class="field-button" data-plan="active" aria-pressed="false">Đang tiến hành</button>
+          <button type="button" class="field-button" data-plan="this-week" aria-pressed="true">Tuần này</button>
+          <button type="button" class="field-button" data-plan="next-week" aria-pressed="false">Tuần sau</button>
+          <button type="button" class="field-button" data-plan="this-month" aria-pressed="false">Tháng này</button>
+          <button type="button" class="field-button" data-plan="next-month" aria-pressed="false">Tháng sau</button>
+          <button type="button" class="field-button" data-plan="deadline" aria-pressed="false">Trước ngày…</button>
+        </div>
+        <div id="planDeadlineControls" class="hidden mt-3 flex flex-wrap items-end gap-2">
+          <label for="planDeadline" class="text-sm font-semibold">Mốc ngày
+            <input type="date" id="planDeadline" class="field-button block" />
+          </label>
+          <button id="planNewYear" type="button" class="field-button">Tết Dương lịch</button>
+          <button id="planLunarNewYear" type="button" class="field-button">Tết Âm lịch 2027</button>
+          <label class="flex min-h-9 items-center gap-2 px-1 text-sm"><input id="planFinishBefore" type="checkbox" /> Chỉ việc có lịch kết thúc trước mốc</label>
+        </div>
+        <div class="plan-filters mt-3">
+          <label for="planArea" class="text-sm font-semibold">Hạng mục<select id="planArea" class="field-button mt-1 w-full"></select></label>
+          <label id="planHideDoneWrap" class="flex min-h-9 items-center gap-2 px-1 text-sm"><input id="planHideDone" type="checkbox" /> Ẩn việc đã hoàn thành</label>
+        </div>
+      </div>
+      <div class="field-card">
+        <h3 id="planCurrentTitle" class="text-base font-extrabold"></h3>
+        <p id="planSummary" class="mt-1 text-sm" role="status"></p>
+        <p id="planRule" class="mt-1 text-xs text-slate-600 dark:text-slate-300"></p>
+        <div id="planRows" class="mt-3"></div>
+      </div>
     </section>
 
     <section id="resourcesSection" class="hidden field-card" aria-labelledby="resourcesTitle">
@@ -499,6 +537,8 @@
       <button id="driveCopyLatest" type="button" class="hidden field-button">Sao chép link mở bản mới nhất</button>
       <button id="driveDisconnect" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Thoát Drive</button>
     </div>
+    <p id="googleSessionDetail" class="mt-2 text-xs text-slate-600 dark:text-slate-300"></p>
+    <a id="googleProductionLink" class="hidden mt-2 text-sm font-bold text-blue-700 dark:text-blue-300">Mở địa chỉ chính của SitePlan</a>
     <details id="driveSetup" class="mt-3 text-sm" hidden>
       <summary class="cursor-pointer font-bold">Cấu hình đăng nhập Google trên thiết bị</summary>
       <p class="my-2">Trong Google Cloud, bật Drive API và tạo OAuth Client ID loại Web application. Thêm địa chỉ sau vào Authorized JavaScript origins của ứng dụng.</p>
@@ -573,6 +613,13 @@
       <form method="dialog" class="mt-3"><button type="submit" class="field-button">Đóng</button></form>
     </div>
     <div id="chartPrintPages"></div>
+  </dialog>
+  <dialog id="planPrintDialog" aria-labelledby="planPrintTitle" class="field-dialog">
+    <div id="planPrintContent" class="plan-print"></div>
+    <div class="report-controls mt-4 flex gap-2">
+      <button id="planPrint" type="button" class="field-button plan-primary">In / Lưu PDF</button>
+      <form method="dialog"><button type="submit" class="field-button">Đóng</button></form>
+    </div>
   </dialog>
   <dialog id="reportDialog" aria-labelledby="reportHeading" class="field-dialog">
     <div id="reportContent"></div>

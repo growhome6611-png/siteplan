@@ -28,6 +28,11 @@
   let trail = [];
   let folderName = '';
   let expiryTimer;
+  let sessionMode = 'checking';
+  let productionOrigin = '';
+  let sessionCheck;
+  let signingOut = false;
+  const sessionPath = '/api/google-session';
   const search = new URLSearchParams(location.search);
   const sharedFolder = search.get('folder');
   const sharedKey = search.get('resourcekey');
@@ -76,7 +81,21 @@
   function updateControls() {
     const connected = Boolean(apiSession);
     el('driveConnect').classList.toggle('hidden', connected);
-    el('driveConnect').disabled = !googleClientId;
+    el('driveConnect').disabled = !googleClientId || sessionMode === 'checking' || signingOut;
+    el('driveConnect').textContent = sessionMode === 'checking' ? 'Đang kiểm tra phiên…'
+      : sessionMode === 'retry' ? 'Thử lại kết nối Google' : 'Đăng nhập Google';
+    el('driveDisconnect').disabled = signingOut;
+    el('googleSessionBadge').textContent = connected
+      ? 'Google · ' + (apiSession.user?.emailAddress || 'Đã đăng nhập')
+      : sessionMode === 'checking' ? 'Google · Đang kiểm tra phiên' : 'Google · Chưa đăng nhập';
+    el('googleSessionDetail').textContent = sessionMode === 'persistent'
+      ? 'Phiên xem được khôi phục khi mở lại app trên thiết bị này.'
+      : sessionMode === 'temporary'
+        ? 'Phiên tạm thời. Quản trị viên cần bật phiên lưu trên địa chỉ chính để giữ đăng nhập.'
+        : sessionMode === 'retry' ? 'Chưa kết nối được dịch vụ phiên Google.' : '';
+    const productionLink = el('googleProductionLink');
+    productionLink.classList.toggle('hidden', !productionOrigin);
+    if (productionOrigin) productionLink.href = productionOrigin + location.pathname + location.search;
     el('driveSetup').hidden = Boolean(config.googleClientId);
     el('driveDisconnect').classList.toggle('hidden', !connected);
     el('driveRefresh').classList.toggle('hidden', !connected || !trail.length);
@@ -135,7 +154,15 @@
   }
 
   function requestSignIn() {
-    if (!googleClientId || pendingCredential) return;
+    if (!googleClientId || pendingCredential || signingOut || sessionMode === 'checking') return;
+    if (sessionMode === 'retry') return restoreGoogleSession();
+    if (sessionMode === 'persistent') {
+      const url = new URL(sessionPath, location.origin);
+      url.searchParams.set('action', 'start');
+      url.searchParams.set('return', location.pathname + location.search);
+      location.assign(url);
+      return;
+    }
     const oauth = window.google?.accounts?.oauth2;
     if (!oauth) {
       message('Đang tải đăng nhập Google. Bấm lại sau khi cửa sổ sẵn sàng.');
@@ -172,7 +199,12 @@
 
   function requestEditing(project) {
     if (editorSession) return stopEditing();
-    if (!apiSession?.user || !window.google?.accounts?.oauth2 || requestingWriter) return;
+    if (!apiSession?.user || requestingWriter) return;
+    if (!window.google?.accounts?.oauth2) {
+      loadIdentity().then(() => showToast('Bấm Bật cập nhật thêm lần nữa để chọn tài khoản.', 'info'))
+        .catch((error) => showToast(error.message, 'error'));
+      return;
+    }
     const session = apiSession;
     requestingWriter = true;
     try {
@@ -229,10 +261,7 @@
       return;
     }
     const session = apiSession = { token: response.access_token };
-    expiryTimer = setTimeout(() => {
-      disconnect();
-      message('Phiên Google đã hết hạn. Hãy đăng nhập lại.');
-    }, Math.max(1, (Number(response.expires_in) || 3600) - 30) * 1000);
+    scheduleExpiry(response.expires_in);
     el('driveAccount').textContent = 'Đã kết nối Google Drive';
     updateControls();
     try {
@@ -240,6 +269,8 @@
       if (apiSession !== session) return;
       session.user = info.user;
       el('driveAccount').textContent = info.user?.emailAddress || info.user?.displayName || 'Đã kết nối Google Drive';
+      updateControls();
+      document.dispatchEvent(new Event('siteplan:editor'));
     } catch (error) {
       if (apiSession !== session) return;
       if (error.status === 401) return handleError(error);
@@ -249,6 +280,67 @@
     } else if (apiSession === session) {
       message('Dán link thư mục tiến độ đã được chia sẻ cho tài khoản này.');
     }
+  }
+
+  function scheduleExpiry(seconds) {
+    clearTimeout(expiryTimer);
+    expiryTimer = setTimeout(() => {
+      if (sessionMode === 'persistent' || sessionMode === 'retry') {
+        restoreGoogleSession();
+      } else {
+        disconnect();
+        message('Phiên Google tạm thời đã hết hạn. Hãy đăng nhập lại.');
+      }
+    }, Math.max(2, (Number(seconds) || 3600) - 45) * 1000);
+  }
+
+  const sessionRequest = (action) => fetch(sessionPath + '?action=' + action, {
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(12000)
+  });
+
+  function restoreGoogleSession() {
+    if (sessionCheck) return sessionCheck;
+    sessionCheck = (async () => {
+      try {
+        const response = await sessionRequest('status');
+        if ([404, 405, 501, 503, 421].includes(response.status)) {
+          if (response.status === 421) {
+            const info = await response.json();
+            const origin = new URL(info.origin);
+            if (origin.protocol === 'https:' && origin.origin === info.origin) productionOrigin = info.origin;
+            message('Địa chỉ này khác địa chỉ chính dùng để giữ phiên. Mở địa chỉ chính của SitePlan.');
+          }
+          sessionMode = 'temporary';
+          return;
+        }
+        if (!response.ok) throw new Error('Session service unavailable');
+        const result = await response.json();
+        sessionMode = 'persistent';
+        if (!result.connected) {
+          if (apiSession) disconnect();
+          if (result.code === 'expired') message('Google đã kết thúc phiên. Hãy đăng nhập lại.');
+          return;
+        }
+        if (apiSession) {
+          apiSession.token = result.access_token;
+          scheduleExpiry(result.expires_in);
+        } else {
+          await receiveToken({ ...result, scope });
+        }
+        loadIdentity().catch(() => {});
+      } catch {
+        sessionMode = 'retry';
+        message('Chưa kiểm tra được phiên Google. Hãy thử lại khi có mạng.');
+        if (apiSession) {
+          clearTimeout(expiryTimer);
+          expiryTimer = setTimeout(restoreGoogleSession, 30000);
+        }
+      } finally {
+        if (sessionMode === 'temporary' && dialog.open) loadIdentity().catch(handleError);
+        updateControls();
+      }
+    })().finally(() => { sessionCheck = undefined; });
+    return sessionCheck;
   }
 
   async function driveFetch(path, params, refs = [], signal, options = {}) {
@@ -436,7 +528,7 @@
     if (!googleClientId) {
       el('driveSetup').open = true;
       message('Chưa có Google OAuth Client ID. Điền cấu hình bên dưới để bật đăng nhập.');
-    } else if (!apiSession) {
+    } else if (!apiSession && sessionMode === 'temporary') {
       loadIdentity().catch(handleError);
     } else if (trail.length) {
       showFolder(trail);
@@ -461,12 +553,27 @@
     }
   });
   el('driveConnect').addEventListener('pointerenter', () => {
-    if (googleClientId) loadIdentity().catch(handleError);
+    if (googleClientId && sessionMode === 'temporary') loadIdentity().catch(handleError);
   });
   el('driveConnect').addEventListener('click', requestSignIn);
-  el('driveDisconnect').addEventListener('click', () => {
-    disconnect();
-    message('Đã thoát tài khoản trong ứng dụng.');
+  el('driveDisconnect').addEventListener('click', async () => {
+    if (signingOut) return;
+    signingOut = true;
+    updateControls();
+    try {
+      if (sessionCheck) await sessionCheck;
+      if (sessionMode === 'persistent' || sessionMode === 'retry') {
+        const response = await sessionRequest('logout');
+        if (!response.ok) throw new Error('Unable to end saved session');
+      }
+      disconnect();
+      message('Đã đăng xuất khỏi SitePlan trên thiết bị này.');
+    } catch {
+      message('Chưa đăng xuất được phiên đã lưu. Kiểm tra kết nối và thử lại.');
+    } finally {
+      signingOut = false;
+      updateControls();
+    }
   });
   el('driveFolderForm').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -572,5 +679,23 @@
     reopen = sessionStorage.getItem('siteplan_reopen_drive') === '1';
     sessionStorage.removeItem('siteplan_reopen_drive');
   } catch {}
-  if (reopen || (googleClientId && (hasSharedFolder || autoOpenLatest))) el('driveOpen').click();
+  const callback = search.get('google_session');
+  if (callback) {
+    search.delete('google_session');
+    const query = search.toString();
+    history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+    const states = {
+      denied: 'Google chưa cấp quyền đọc Drive.',
+      expired: 'Yêu cầu đăng nhập đã hết hạn. Hãy thử lại.',
+      no_refresh: 'Google chưa cấp quyền giữ phiên. Hãy chọn đồng ý khi đăng nhập.',
+      setup: 'Kiểm tra OAuth Client Secret và Authorized redirect URIs trên Google Cloud.',
+      failed: 'Google chưa hoàn tất đăng nhập. Hãy thử lại.'
+    };
+    if (states[callback]) message(states[callback]);
+  }
+  if (callback || reopen || (googleClientId && (hasSharedFolder || autoOpenLatest))) el('driveOpen').click();
+  restoreGoogleSession();
+  window.addEventListener('online', () => {
+    if (sessionMode === 'persistent' || sessionMode === 'retry') restoreGoogleSession();
+  });
 })();

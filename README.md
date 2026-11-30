@@ -1,4 +1,4 @@
-# SitePlan Pro V3.2 · Xem tiến độ công trình
+# SitePlan Pro V3.4 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -12,6 +12,13 @@
 - Với tệp Project 2007 trở về trước hoặc khi cần đọc cờ đường găng và ghi chú, xuất **File → Save As → XML Format** trong Microsoft Project. Phiên bản này đọc trực tiếp định dạng MPP14.
 - Tiến độ chung trên màn hình là mức ước tính theo % hoàn thành và thời lượng của các công việc cấp thấp nhất. App giữ các ngày và % đã lưu trong file, không chạy lại công thức lập lịch của Microsoft Project.
 - Tệp mở từ thiết bị có danh sách gần đây và có thể xem ngoại tuyến sau khi ứng dụng tải xong lần đầu. Tệp Drive yêu cầu kết nối mạng và giữ trong phiên xem.
+
+## Kế hoạch thi công và bản in
+
+1. Mở một dự án, chọn tab **Kế hoạch**. Chọn **Đang tiến hành**, **Tuần này**, **Tuần sau**, **Tháng này**, **Tháng sau** hoặc **Trước ngày…**. Tuần tính từ thứ Hai đến Chủ nhật theo ngày Việt Nam.
+2. Kỳ tuần và tháng gồm các công việc cấp chi tiết có thời gian giao với kỳ. Có thể lọc hạng mục và ẩn việc đã hoàn thành. Danh sách Đang tiến hành gồm công việc đã ghi nhận % lớn hơn 0 và nhỏ hơn 100, kể cả quá hạn, và công việc có lịch hôm nay nhưng chưa cập nhật %. Hai trường hợp có nhãn khác nhau.
+3. Với mốc hạn, chọn một ngày hoặc dùng nút **Tết Dương lịch** và **Tết Âm lịch 2027**. Từ hôm nay đến hết ngày liền trước mốc. Việc giao với kỳ nhưng kết thúc từ mốc trở đi được đánh dấu **Qua mốc**. Tích **Chỉ việc có lịch kết thúc trước mốc** để loại các việc qua mốc. Tết Âm lịch các năm sau và mốc nghỉ riêng của công trường có thể nhập bằng ô ngày.
+4. Chọn **In / Lưu PDF kế hoạch**, xem trước, rồi dùng hộp thoại in của trình duyệt. Bản A4 ngang nền trắng, bảng đen có tiêu đề, kỳ báo cáo, nguồn dữ liệu, WBS, ngày và % hoàn thành. Tiêu đề cột lặp qua các trang khi trình duyệt in.
 
 ## Sửa % ngay trên tệp mở từ máy
 
@@ -48,6 +55,18 @@ Khi hai người sửa các trường khác nhau, app giữ cả hai. Nếu sử
 Tham chiếu cấu hình [Google OAuth](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid), [quyền Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [nhóm người dùng Google OAuth](https://support.google.com/cloud/answer/15549945) và [biến môi trường Vercel](https://vercel.com/docs/environment-variables).
 
 Với OAuth Client ID đã tích hợp, hãy kiểm tra địa chỉ Vercel thực tế đã được thêm vào **Authorized JavaScript origins** của đúng OAuth client. Nếu ứng dụng Google còn ở chế độ Testing, thêm Gmail của nhóm vào danh sách Test users.
+
+### Giữ đăng nhập khi đóng và mở lại app
+
+1. Trong **Vercel → Project → Domains**, chọn địa chỉ Production cố định, dùng cùng địa chỉ này cho mọi lần cài và mở app.
+2. Trong Google Cloud, mở đúng OAuth Client ID của SitePlan. Thêm địa chỉ gốc, ví dụ **https://ten-du-an.vercel.app**, vào **Authorized JavaScript origins**. Thêm **https://ten-du-an.vercel.app/api/google-session** vào **Authorized redirect URIs**. Địa chỉ phiên hiện trong ảnh báo lỗi là **https://siteplan-r3c9kgjc0-growhome.vercel.app**. Nếu chọn một địa chỉ Production khác, dùng địa chỉ đó trong cả hai ô và trong biến SITEPLAN_ORIGIN.
+3. Thêm ba biến Vercel ở môi trường **Production** và triển khai lại:
+   - **SITEPLAN_ORIGIN** là địa chỉ gốc HTTPS cố định, không có dấu gạch chéo ở cuối.
+   - **GOOGLE_CLIENT_SECRET** là Client Secret của đúng OAuth client. Nhập trực tiếp vào Vercel, giữ ở phía máy chủ.
+   - **SITEPLAN_SESSION_KEY** là chuỗi ngẫu nhiên 64 ký tự hex. Có thể tạo bằng lệnh **openssl rand -hex 32**. Giữ nguyên giá trị này qua các lần triển khai.
+4. Mở app trên địa chỉ đã đăng ký và đăng nhập một lần. Nếu dùng PWA đã cài từ địa chỉ phiên cũ, mở địa chỉ chính và cài lại từ đó. Nút **Thoát Drive** kết thúc phiên trên thiết bị hiện tại.
+
+SitePlan lưu phiên xem tối đa 30 ngày trên trình duyệt thông qua cookie mã hóa. Phiên có thể kết thúc sớm nếu người dùng thu hồi quyền, xóa cookie, hoặc cấu hình OAuth của Google giới hạn thời hạn. Quyền cập nhật Drive được bật riêng khi cần. Gói tĩnh có thể dùng đăng nhập tạm thời nếu chức năng phiên trên Vercel chưa được cấu hình.
 
 ## 3. Cách đưa tiến độ xuống công trường
 

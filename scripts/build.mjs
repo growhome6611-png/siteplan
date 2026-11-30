@@ -2,10 +2,9 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
+import { googleClientId as clientId } from './google-client.mjs';
 
 const out = 'dist';
-const defaultClientId = '14365016820-rhlfhvlgqd218891j83bc55jal8pme65.apps.googleusercontent.com';
-const clientId = process.env.GOOGLE_CLIENT_ID?.trim() || defaultClientId;
 const defaultFolder = (process.env.GOOGLE_DRIVE_FOLDER || '').trim();
 if (clientId && !/^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
   throw new Error('GOOGLE_CLIENT_ID phải là OAuth Client ID dành cho Web application.');

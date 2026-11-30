@@ -739,9 +739,10 @@ function renderAll() {
   renderProjectHeader();
   updateFilterCounts();
   const tab = AppState.activeTab;
-  document.getElementById('filterSection').classList.toggle('hidden', tab === 'today' || tab === 'resources');
+  document.getElementById('filterSection').classList.toggle('hidden', tab === 'today' || tab === 'resources' || tab === 'plan');
   for (const [key, section, button] of [
     ['today', 'todaySection', 'tabTodayBtn'],
+    ['plan', 'planSection', 'tabPlanBtn'],
     ['list', 'listViewSection', 'tabListBtn'],
     ['gantt', 'ganttViewSection', 'tabGanttBtn'],
     ['resources', 'resourcesSection', 'tabResourcesBtn']
@@ -761,6 +762,7 @@ function renderAll() {
     chip.classList.toggle('dark:text-slate-300', !active);
   }
   if (tab === 'today') renderToday(project);
+  else if (tab === 'plan') renderPlan(project);
   else if (tab === 'list') renderWBSList(getFilteredTasks());
   else if (tab === 'resources') renderResources(project);
   else renderGanttChart(getFilteredTasks());
@@ -1130,7 +1132,7 @@ function clearDriveProject() {
   document.dispatchEvent(new Event('siteplan:project'));
   clearFieldState();
   document.getElementById('driveUpdateBadge').classList.add('hidden');
-  for (const id of ['projectSummaryBar', 'filterSection', 'tabBar', 'listViewSection', 'ganttViewSection', 'todaySection', 'resourcesSection']) {
+  for (const id of ['projectSummaryBar', 'filterSection', 'tabBar', 'listViewSection', 'ganttViewSection', 'todaySection', 'resourcesSection', 'planSection']) {
     document.getElementById(id).classList.add('hidden');
   }
   for (const id of ['ganttCanvas', 'detailName', 'detailNotes', 'detailPredecessors', 'detailResources']) {
