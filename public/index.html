@@ -16,6 +16,9 @@
   <script defer src="/assets/config.js"></script>
   <script defer src="/assets/xlsx.js"></script>
   <script defer src="/assets/app.js"></script>
+  <script defer src="/assets/field.js"></script>
+  <link rel="stylesheet" href="/assets/schedule.css" />
+  <style id="chartPrintSheet" media="not all">@page { size: A4 landscape; margin: 10mm; }</style>
   <script defer src="/assets/drive.js"></script>
   <style>
     * {
@@ -66,7 +69,7 @@
 
   <!-- HEADER CỐ ĐỊNH TRÊN CÙNG -->
   <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
-    <div class="max-w-4xl mx-auto px-3.5 pt-3 pb-2.5">
+    <div class="max-w-screen-2xl mx-auto px-3.5 pt-3 pb-2.5">
       <!-- Dòng 1: Tên dự án & Nút thao tác -->
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0 flex-1">
@@ -82,6 +85,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
             <span id="projectMeta">Microsoft Project và Excel</span>
+            <button id="driveUpdateBadge" type="button" class="hidden rounded-md bg-amber-100 px-2 py-1 font-bold text-amber-900">Có bản mới</button>
           </div>
         </div>
 
@@ -143,7 +147,7 @@
     </div>
 
     <!-- THANH TÌM KIẾM & BỘ LỌC (Hiện khi đã có dữ liệu) -->
-    <div id="filterSection" class="hidden max-w-4xl mx-auto px-3.5 pb-2.5 space-y-2">
+    <div id="filterSection" class="hidden max-w-screen-2xl mx-auto px-3.5 pb-2.5 space-y-2">
       <!-- Ô tìm kiếm + Nút thu gọn/mở rộng tất cả -->
       <div class="flex items-center gap-2">
         <div class="relative flex-1">
@@ -186,8 +190,9 @@
     </div>
 
     <!-- THANH CHUYỂN TAB (DANH SÁCH WBS / BIỂU ĐỒ GANTT) -->
-    <div id="tabBar" class="hidden max-w-4xl mx-auto px-3.5 border-t border-slate-100 dark:border-slate-800">
-      <div class="grid grid-cols-2 gap-1 py-1.5">
+    <div id="tabBar" class="hidden max-w-screen-2xl mx-auto px-3.5 border-t border-slate-100 dark:border-slate-800">
+      <div class="grid grid-cols-4 gap-1 py-1.5">
+        <button id="tabTodayBtn" type="button" class="schedule-tab">Hôm nay</button>
         <button id="tabListBtn" type="button"
           class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -200,14 +205,15 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 5h8v4H3V5zm6 5h10v4H9v-4zm-4 5h12v4H5v-4z"/>
           </svg>
-          <span>Biểu đồ Gantt</span>
+          <span>Bảng & Gantt</span>
         </button>
+        <button id="tabResourcesBtn" type="button" class="schedule-tab">Nguồn lực</button>
       </div>
     </div>
   </header>
 
   <!-- NỘI DUNG CHÍNH -->
-  <main class="flex-1 max-w-4xl w-full mx-auto px-3.5 py-3 pb-16">
+  <main class="flex-1 max-w-screen-2xl w-full mx-auto px-3.5 py-3 pb-16">
 
     <!-- MÀN HÌNH CHÀO MỪNG / CHƯA CÓ FILE -->
     <section id="emptyState" class="py-6 sm:py-10">
@@ -277,14 +283,36 @@
       </div>
     </section>
 
-    <!-- TAB 2: BIỂU ĐỒ GANTT THU GỌN CHO MOBILE -->
+    <section id="todaySection" class="hidden space-y-3" aria-labelledby="todayTitle">
+      <div class="field-card flex flex-wrap items-center justify-between gap-3">
+        <div><h2 id="todayTitle" class="text-xl font-extrabold">Công việc hôm nay</h2><p id="todayMeta" class="text-sm text-slate-600 dark:text-slate-300"></p></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="compareOpen" type="button" class="field-button">So sánh tiến độ</button>
+          <button id="reportOpen" type="button" class="field-button">In / Lưu PDF</button>
+        </div>
+      </div>
+      <div class="field-card flex flex-wrap items-center gap-2">
+        <label for="todayArea" class="text-sm font-semibold">Hạng mục</label>
+        <select id="todayArea" class="field-button max-w-full"></select>
+      </div>
+      <div id="todayGroups" class="grid gap-3 xl:grid-cols-3"></div>
+    </section>
+
+    <section id="resourcesSection" class="hidden field-card" aria-labelledby="resourcesTitle">
+      <h2 id="resourcesTitle" class="text-xl font-extrabold">Nguồn lực và phân công</h2>
+      <label for="resourceSearch" class="mt-3 block text-sm font-semibold">Tìm tên hoặc nhóm nguồn lực</label>
+      <input id="resourceSearch" type="search" class="field-button mt-1 w-full max-w-sm" />
+      <div id="resourceRows" class="mt-3"></div>
+    </section>
+
+    <!-- Bảng công việc và Gantt dùng chung dòng -->
     <section id="ganttViewSection" class="hidden">
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <!-- Thanh điều khiển Zoom & Chú thích Gantt -->
         <div class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50">
           <!-- Chú thích màu -->
           <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Đường găng</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span>Hạng mục tổng</span><span id="chartCriticalLegend" class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Đường găng</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500 inline-block"></span>Thường</span>
             <span class="inline-flex items-center gap-1"><span class="w-0.5 h-3 bg-amber-500 inline-block"></span>Hôm nay</span>
           </div>
@@ -297,8 +325,15 @@
           </div>
         </div>
 
-        <!-- Khung cuộn Gantt: Cột tên cố định bên trái + Timeline cuộn ngang bên phải -->
-        <div id="ganttWrapper" class="relative overflow-x-auto gantt-scroll">
+        <div class="flex flex-wrap gap-2 px-3 py-2">
+          <button id="chartColumns" type="button" class="field-button" aria-pressed="false">Đủ cột</button>
+          <button id="chartLinks" type="button" class="field-button" aria-pressed="true">Mũi tên liên kết</button>
+          <button id="chartToday" type="button" class="field-button">Về hôm nay</button>
+          <button id="chartPrintOpen" type="button" class="field-button">PDF Gantt</button>
+          <button id="chartExpand" type="button" class="field-button" aria-pressed="false">Toàn màn hình</button>
+          <label class="field-button inline-flex items-center gap-1">Đến ngày <input id="chartDate" type="date" class="bg-transparent" /></label>
+        </div>
+        <div id="ganttWrapper" class="gantt-scroll gantt-wrapper" tabindex="0" aria-label="Bảng công việc và biểu đồ Gantt, cuộn ngang để xem tiếp">
           <div id="ganttCanvas" class="min-w-full"></div>
         </div>
       </div>
@@ -379,6 +414,10 @@
           </div>
         </div>
 
+        <div>
+          <h4 class="mb-1.5 text-xs font-bold">Nguồn lực được phân công</h4>
+          <p id="detailResources" class="text-sm"></p>
+        </div>
         <!-- Ghi chú hiện trường (Notes) -->
         <div>
           <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ghi chú kỹ thuật / Biện pháp thi công</h4>
@@ -439,6 +478,7 @@
       <button id="driveConnect" type="button" class="rounded-lg bg-blue-700 px-3 py-2.5 text-white disabled:opacity-50">Đăng nhập Google</button>
       <button id="driveRefresh" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Làm mới</button>
       <button id="driveCopy" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Sao chép link ứng dụng</button>
+      <button id="driveCopyLatest" type="button" class="hidden field-button">Sao chép link mở bản mới nhất</button>
       <button id="driveDisconnect" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Thoát Drive</button>
     </div>
     <p id="driveStatus" class="my-3 text-sm text-slate-600 dark:text-slate-300" role="status" aria-live="polite"></p>
@@ -448,6 +488,36 @@
     </div>
     <ul id="driveFiles" class="space-y-2" aria-label="File tiến độ trong thư mục"></ul>
     <p class="mt-3 text-xs"><a href="/privacy.html" class="font-semibold text-blue-700 dark:text-blue-300">Dữ liệu và điều khoản</a></p>
+  </dialog>
+  <dialog id="compareDialog" aria-labelledby="compareTitle" class="field-dialog">
+    <h2 id="compareTitle" class="text-lg font-extrabold">So sánh hai bản tiến độ</h2>
+    <p id="compareCurrent" class="mt-1 text-sm"></p>
+    <label for="compareFile" class="mt-3 block text-sm font-semibold">Chọn bản cũ đã duyệt từ thiết bị</label>
+    <input id="compareFile" class="mt-2 block max-w-full text-sm" type="file" accept=".mpp,.xml,.xlsx,.xls,.csv" />
+    <p id="compareStatus" role="status" class="mt-3 text-sm"></p>
+    <div id="compareResults" class="mt-3 space-y-2"></div>
+    <form method="dialog" class="mt-4"><button type="submit" class="field-button">Đóng</button></form>
+  </dialog>
+  <dialog id="chartPrintDialog" aria-labelledby="chartPrintTitle" class="field-dialog">
+    <div class="chart-print-controls">
+      <h2 id="chartPrintTitle" class="text-lg font-extrabold">Xuất bảng & Gantt ra PDF</h2>
+      <p class="mt-1 text-sm">Chọn khoảng thời gian. PDF theo các công việc đang hiển thị trong bảng, chia trang theo thời gian và số dòng.</p>
+      <form id="chartPrintForm" class="mt-3 flex flex-wrap items-end gap-2">
+        <label class="text-sm font-semibold">Từ ngày<input id="chartPrintFrom" type="date" class="field-button block" required /></label>
+        <label class="text-sm font-semibold">Đến ngày<input id="chartPrintTo" type="date" class="field-button block" required /></label>
+        <button type="submit" class="field-button">In / Lưu PDF</button>
+      </form>
+      <p id="chartPrintStatus" class="mt-2 text-sm" role="status"></p>
+      <form method="dialog" class="mt-3"><button type="submit" class="field-button">Đóng</button></form>
+    </div>
+    <div id="chartPrintPages"></div>
+  </dialog>
+  <dialog id="reportDialog" aria-labelledby="reportHeading" class="field-dialog">
+    <div id="reportContent"></div>
+    <div class="report-controls mt-4 flex gap-2">
+      <button id="reportPrint" type="button" class="field-button">In / Lưu PDF</button>
+      <form method="dialog"><button type="submit" class="field-button">Đóng</button></form>
+    </div>
   </dialog>
   <dialog id="installDialog" aria-labelledby="installTitle" class="m-auto w-[calc(100%-1.25rem)] max-w-md rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/70 dark:bg-slate-900 dark:text-white">
     <h2 id="installTitle" class="text-lg font-extrabold">Cài SitePlan Pro</h2>
