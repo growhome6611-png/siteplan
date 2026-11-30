@@ -294,6 +294,8 @@ function parseMSProjectXML(xmlText, fileName) {
   };
 
   const minutesPerDay = Math.max(1, Number(getTagText(projectNode, 'MinutesPerDay')) || 480);
+  const customLabels = new Map([...projectNode.querySelectorAll(':scope > ExtendedAttributes > ExtendedAttribute')]
+    .map(node => [getTagText(node, 'FieldID'), getTagText(node, 'Alias') || getTagText(node, 'FieldName')]));
   const rawTasks = [];
   let summaryTask;
   taskNodes.forEach((node) => {
@@ -338,7 +340,12 @@ function parseMSProjectXML(xmlText, fileName) {
       };
     });
 
+    const customValues = [...node.querySelectorAll(':scope > ExtendedAttribute')].map(attribute => [
+      customLabels.get(getTagText(attribute, 'FieldID')),
+      getTagText(attribute, 'Value')
+    ]);
     rawTasks.push({
+      ...siteplanTaskFields.fromLabeledValues(customValues),
       uid: uid || String(rawTasks.length + 1),
       id: id || String(rawTasks.length + 1),
       name: name || `Công việc #${id}`,
@@ -387,7 +394,14 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
   if (typeof XLSX === 'undefined') {
     throw new Error(ui('Thư viện đọc Excel chưa sẵn sàng. Vui lòng kiểm tra kết nối mạng.'));
   }
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  let csvText;
+  if (/\.csv$/i.test(fileName)) {
+    try { csvText = new TextDecoder('utf-8', { fatal: true }).decode(arrayBuffer); }
+    catch { /* Let the workbook reader handle other encodings. */ }
+  }
+  const workbook = csvText === undefined
+    ? XLSX.read(arrayBuffer, { type: 'array', cellDates: true })
+    : XLSX.read(csvText, { type: 'string', cellDates: true });
   const firstSheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[firstSheetName];
   const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
@@ -408,7 +422,8 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
     }
   }
 
-  const headers = rows[headerRowIndex].map((h) => String(h).trim().toLowerCase());
+  const headerValues = rows[headerRowIndex];
+  const headers = headerValues.map((h) => String(h).trim().toLowerCase());
 
   // Hàm tìm chỉ số cột linh hoạt
   const findCol = (patterns) => {
@@ -427,7 +442,7 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
   const colPercent = findCol(['% hoàn thành', 'hoàn thành', 'tiến độ', '%', 'percent', 'progress']);
   const colCritical = findCol(['đường găng', 'găng', 'critical']);
   const colNotes = findCol(['ghi chú', 'biện pháp', 'notes', 'note', 'remark', 'nhà thầu']);
-  const colPred = findCol(['tiền nhiệm', 'công việc trước', 'predecessor']);
+  const colPred = findCol(['liên kết trước', 'tiền nhiệm', 'công việc trước', 'predecessor', '前置任务']);
 
   if (colName === -1) {
     throw new Error(ui('Không nhận diện được cột "Tên công việc / Hạng mục" trong file Excel.'));
@@ -473,6 +488,7 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
       : [];
 
     rawTasks.push({
+      ...siteplanTaskFields.fromLabeledValues(headerValues.map((label, column) => [label, row[column]])),
       uid: String(rawTasks.length + 1),
       id: String(rawTasks.length + 1),
       name: rawName,
@@ -495,6 +511,12 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
     throw new Error(ui('Không trích xuất được công việc nào từ tệp Excel.'));
   }
 
+  const byId = new Map(rawTasks.map(task => [task.id, task.uid]));
+  const byWbs = new Map(rawTasks.map(task => [task.wbs, task.uid]));
+  for (const task of rawTasks) {
+    task.predecessors = task.predecessors.map(link => siteplanTaskFields.parseLink(link.uid, byId)
+      || { ...link, uid: byWbs.get(link.uid) ?? link.uid });
+  }
   const structuredTasks = buildHierarchyFromOutline(rawTasks);
   return {
     id: 'proj_' + Date.now(),
@@ -911,14 +933,17 @@ function openTaskDetail(uid) {
   document.getElementById('detailSummaryBadge').classList.toggle('hidden', !task.hasChildren);
 
   // Hiển thị công việc tiền nhiệm (Predecessors)
-  const assigned = new Set((project.assignments || []).filter((entry) => entry.taskUid === uid).map((entry) => entry.resourceUid));
-  const resourceNames = (project.resources || []).filter((resource) => assigned.has(resource.uid)).map((resource) => resource.name);
-  document.getElementById('detailResources').textContent = resourceNames.join(', ') || ui('Không có phân công đọc được từ tệp.');
+  const assigned = siteplanTaskFields.resourceIndex(project);
+  document.getElementById('detailResources').textContent = siteplanTaskFields.resourceText(task, assigned) || '—';
+  for (const key of ['quantity', 'unit', 'dailyQuantity', 'norm']) {
+    document.getElementById('detail-' + key).textContent = task[key] || '—';
+  }
   const predContainer = document.getElementById('detailPredecessors');
   if (task.predecessors && task.predecessors.length > 0) {
     predContainer.innerHTML = task.predecessors
       .map((p) => {
-        const refTask = project.tasks.find((item) => item.uid === p.uid || item.id === p.uid || item.wbs === p.uid);
+        const refTask = project.tasks.find((item) => item.uid === p.uid)
+          || project.tasks.find((item) => item.id === p.uid || item.wbs === p.uid);
         const refLabel = refTask ? `[${refTask.wbs}] ${refTask.name}` : uiTemplate`Mã công việc #${p.uid}`;
         const lagText = p.lagLabel ? ` ${p.lagLabel}` : p.lagDays ? (p.lagDays > 0 ? ` +${p.lagDays}d` : ` ${p.lagDays}d`) : '';
         return `

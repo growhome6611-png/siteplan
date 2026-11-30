@@ -7,6 +7,15 @@ const ganttColumns = [
   { key: 'finish', label: 'Kết thúc', width: 68 },
   { key: 'progress', label: 'Hoàn thành (%)', width: 83 }
 ];
+const standardColumnCount = ganttColumns.length;
+ganttColumns.push(
+  ...Object.entries(siteplanTaskFields.fields).map(([key, field]) => ({
+    key, label: field.label, width: key === 'resourceNote' ? 158 : 105
+  })),
+  { key: 'predecessors', label: 'Liên kết trước', width: 135 },
+  { key: 'successors', label: 'Liên kết sau', width: 135 }
+);
+const columnKey = 'siteplan_gantt_columns_v1';
 let customGanttColumns = null;
 let ganttOutlineDepth = 0;
 let ganttSort = 'original';
@@ -16,6 +25,8 @@ const splitKey = 'siteplan_gantt_width_v1';
 const initialSplits = { portrait: .49, landscape: .45 };
 const splitRatios = { ...initialSplits };
 try {
+  const chosen = JSON.parse(localStorage.getItem(columnKey) || 'null');
+  if (Array.isArray(chosen)) customGanttColumns = new Set(['name', ...chosen]);
   const stored = JSON.parse(localStorage.getItem(splitKey) || '{}');
   for (const layout of Object.keys(splitRatios)) {
     if (Number.isFinite(stored[layout])) splitRatios[layout] = Math.min(.9, Math.max(.1, stored[layout]));
@@ -24,7 +35,7 @@ try {
 
 function ganttColumnsFor(full) {
   if (customGanttColumns) return ganttColumns.filter(column => customGanttColumns.has(column.key));
-  return full ? ganttColumns : ganttColumns.filter(column => column.key === 'name').map(column => ({ ...column, width: 125 }));
+  return full ? ganttColumns.slice(0, AppState.chartColumns ? ganttColumns.length : standardColumnCount) : ganttColumns.filter(column => column.key === 'name').map(column => ({ ...column, width: 125 }));
 }
 
 function ganttOrderedTasks(tasks) {
@@ -150,6 +161,7 @@ for (const item of ganttColumns) {
 }
 fieldEl('chartColumnChoices').addEventListener('change', () => {
   customGanttColumns = new Set([...fieldEl('chartColumnChoices').querySelectorAll('input:checked')].map(input => input.value));
+  try { localStorage.setItem(columnKey, JSON.stringify([...customGanttColumns])); } catch {}
   renderAll();
 });
 fieldEl('chartOutline').addEventListener('change', event => {

@@ -194,6 +194,12 @@ html.dark .gantt-toolbar-title span { color: #a9b8cc; }
   font-variant-numeric: tabular-nums;
 }
 .gantt-cells > :last-child { border-right: 0; }
+.gantt-cell-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .gantt-cells .gantt-name-cell { justify-content: flex-start; }
 .gantt-name-cell button { line-height: 1.15; }
 .gantt-tree-name {

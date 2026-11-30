@@ -17,6 +17,7 @@
   <script defer src="/assets/language.js"></script>
   <script defer src="/assets/config.js"></script>
   <script defer src="/assets/xlsx.js"></script>
+  <script defer src="/assets/task-fields.js"></script>
   <script defer src="/assets/app.js"></script>
   <script defer src="/assets/field.js"></script>
   <script defer src="/assets/gantt-layout.js"></script>
@@ -474,9 +475,15 @@
         </div>
 
         <div>
-          <h4 class="mb-1.5 text-xs font-bold">Nguồn lực được phân công</h4>
+          <h4 class="mb-1.5 text-xs font-bold">Nguồn lực</h4>
           <p id="detailResources" class="text-sm"></p>
         </div>
+        <dl class="field-card grid grid-cols-2 gap-2 text-sm break-words">
+          <div><dt class="font-bold">Khối lượng</dt><dd id="detail-quantity"></dd></div>
+          <div><dt class="font-bold">Đơn vị</dt><dd id="detail-unit"></dd></div>
+          <div><dt class="font-bold">KL/ngày</dt><dd id="detail-dailyQuantity"></dd></div>
+          <div><dt class="font-bold">Định mức</dt><dd id="detail-norm"></dd></div>
+        </dl>
         <!-- Ghi chú hiện trường (Notes) -->
         <div>
           <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ghi chú kỹ thuật / Biện pháp thi công</h4>
@@ -575,6 +582,20 @@
         <label class="min-w-0 text-sm font-semibold">Bắt đầu<input id="progressStart" class="field-button mt-1 block w-full text-base" type="date" /></label>
         <label class="min-w-0 text-sm font-semibold">Kết thúc<input id="progressFinish" class="field-button mt-1 block w-full text-base" type="date" /></label>
       </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="min-w-0 text-sm font-semibold">Khối lượng<input id="edit-quantity" class="field-button mt-1 block w-full text-base" maxlength="80" /></label>
+        <label class="min-w-0 text-sm font-semibold">Đơn vị<input id="edit-unit" class="field-button mt-1 block w-full text-base" maxlength="40" /></label>
+        <label class="min-w-0 text-sm font-semibold">KL/ngày<input id="edit-dailyQuantity" class="field-button mt-1 block w-full text-base" maxlength="80" /></label>
+        <label class="min-w-0 text-sm font-semibold">Định mức<input id="edit-norm" class="field-button mt-1 block w-full text-base" maxlength="100" /></label>
+      </div>
+      <label class="block text-sm font-semibold">Nguồn lực
+        <input id="edit-resourceNote" class="field-button mt-1 block w-full text-base" maxlength="500" aria-describedby="editResourceHint" />
+      </label>
+      <p id="editResourceHint" class="text-xs">Để trống để dùng phân công từ tệp gốc.</p>
+      <label class="block text-sm font-semibold">Liên kết trước
+        <textarea id="edit-predecessors" class="field-button mt-1 block w-full text-base" rows="2" maxlength="1000" aria-describedby="editPredecessorHint"></textarea>
+      </label>
+      <p id="editPredecessorHint" class="text-xs">Nhập theo STT. Ví dụ 12FS+2d, 15SS. Liên kết thay đổi trên Gantt, ngày kế hoạch giữ nguyên.</p>
       <label class="block text-sm font-semibold">Ghi chú
         <textarea id="progressNotes" class="field-button mt-1 block w-full text-base" rows="3" maxlength="1000"></textarea>
       </label>

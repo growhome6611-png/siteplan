@@ -1,4 +1,4 @@
-# SitePlan Pro V3.7 · Xem tiến độ công trình
+# SitePlan Pro V3.8 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -10,7 +10,14 @@ Tab **Kế hoạch** hiển thị các hạng mục cha theo cây WBS của dự
 
 - Trong **Bảng & Gantt**, kéo tay nắm giữa bảng và biểu đồ để đổi độ rộng. Trên máy tính có thể chọn tay nắm rồi dùng phím mũi tên. Vuốt ngang từng bên riêng, cuộn dọc sẽ giữ hai bên cùng hàng.
 - Bấm **Màn hình ngang** để mở chế độ xem toàn màn hình dành cho Gantt. Nếu trình duyệt không hỗ trợ xoay tự động, hãy xoay điện thoại bằng tay và bật tự xoay của thiết bị.
-- Mở **Tùy chọn Gantt** để đổi tỷ lệ ngày/tuần/tháng, nhảy đến ngày, lọc, sắp xếp trong cùng hạng mục, đổi cấp WBS, bật/tắt các cột, in PDF hoặc chuyển sang Kế hoạch, Danh sách WBS và Nguồn lực. Các cột hiện có dùng dữ liệu gốc đã được đọc từ tệp.
+- Mở **Tùy chọn Gantt** để đổi tỷ lệ ngày/tuần/tháng, nhảy đến ngày, lọc, sắp xếp trong cùng hạng mục, đổi cấp WBS, bật/tắt các cột, in PDF hoặc chuyển sang Kế hoạch, Danh sách WBS và Nguồn lực. Các cột chọn riêng được ghi nhớ trên thiết bị.
+
+## Cột và thông số công việc
+
+- Trong **Tùy chọn Gantt**, bật **Khối lượng**, **Đơn vị**, **KL/ngày**, **Định mức**, **Nguồn lực**, **Liên kết trước** hoặc **Liên kết sau**. Vuốt ngang phía bảng để xem các cột. Tùy chọn này dành cho bảng trên màn hình.
+- App nhận các cột có tên tương ứng trong bảng tính và các trường tùy chỉnh được đặt bí danh trong MPP/XML. Ví dụ dùng tên **Khối lượng / Quantity**, **单位 Đơn vị**, **KL/ngày** hoặc **定额 Định mức** trong dữ liệu nguồn. Ô trống hiển thị dấu gạch. KL/ngày và định mức là các giá trị theo dõi riêng.
+- Bấm tên công việc cấp chi tiết rồi chọn **Cập nhật công việc** để sửa thông số. Mở tệp trên thiết bị để lưu vào lịch sử của máy, hoặc mở qua Drive bằng tài khoản có quyền chỉnh sửa và chọn **Lưu và đồng bộ**. Mục **Nguồn lực** trong biểu mẫu là nội dung hiển thị của công việc. Để trống ô này sẽ dùng phân công từ tệp gốc nếu có.
+- Nhập liên kết trước theo STT trong bảng, ví dụ **12FS+2d, 15SS**. Hỗ trợ FS, SS, FF, SF, độ lệch theo ngày (d) hay phần trăm (%), và dấu chấm thập phân. Liên kết sau được lấy từ liên kết trước của các việc khác. Thay đổi phản ánh trên Gantt với các mũi tên đang bật. Các lần lưu áp dụng trong SitePlan Pro, với ngày kế hoạch giữ nguyên khi sửa liên kết.
 
 ## Ngôn ngữ giao diện
 
@@ -19,7 +26,7 @@ Chọn Tiếng Việt, English, 简体中文, 日本語 hoặc 한국어 trong d
 ## Xem và tra cứu tiến độ
 
 - **Hôm nay** hiển thị công việc chưa hoàn thành đang nằm trong khoảng ngày dự kiến, việc đến hạn từ hôm nay đến hết sáu ngày tiếp theo và việc đã qua ngày kết thúc. Lọc theo hạng mục cấp đầu của WBS. Bấm **Gantt** để nhảy tới một công việc.
-- **Bảng & Gantt** căn bảng và biểu đồ trên cùng dòng. Bảng đầy đủ có STT, tên, bắt đầu, thời lượng và kết thúc. Trên điện thoại dọc, bản thu gọn ghim cột tên. Bấm **Đủ cột** để xem cả bảng bằng cách cuộn ngang, hoặc xoay ngang máy và bấm **Toàn màn hình**. Có thu/mở hạng mục, ngày/tuần/tháng, mốc tiến độ, đường hôm nay và mũi tên FS/SS/FF/SF giữa các dòng đang hiện. Ngày hiển thị theo ngày/tháng. Nội dung Trung–Việt trong tệp được giữ nguyên.
+- **Bảng & Gantt** căn bảng và biểu đồ trên cùng dòng. Bảng cơ bản có STT, WBS, tên, ngày, thời lượng và %. Trên điện thoại dọc, bản thu gọn ghim cột tên. Bấm **Đủ cột** để xem cả bảng bằng cách cuộn ngang, hoặc xoay ngang máy và bấm **Toàn màn hình**. Có thu/mở hạng mục, ngày/tuần/tháng, mốc tiến độ, đường hôm nay và mũi tên FS/SS/FF/SF giữa các dòng đang hiện. Ngày hiển thị theo ngày/tháng. Nội dung Trung–Việt trong tệp được giữ nguyên.
 - **Nguồn lực** đọc tên, nhóm, loại và công việc được phân công nếu bộ đọc lấy được bảng Resources và Assignments từ MPP/XML. Có thể tìm theo tên hoặc nhóm và nhảy đến Gantt từ danh sách phân công.
 - **So sánh tiến độ** mở bản cũ từ thiết bị để đối chiếu với bản đang xem. Chỉ dùng MPP/XML lưu từ cùng một dự án vì UID chỉ xác định công việc trong phạm vi dự án đó. Kết quả gồm thay đổi ngày bắt đầu, ngày kết thúc, tên, % hoàn thành và công việc thêm/bỏ. Mức sớm/lùi tính theo ngày lịch.
 - **In / Lưu PDF** trong mục Hôm nay dùng để chia sẻ bản tóm tắt qua Feishu. **PDF Gantt** tạo bố cục A4 ngang theo khoảng ngày đã chọn, lọc theo công việc đang hiển thị. Trình duyệt cung cấp thao tác in hoặc lưu PDF. Bản Gantt trên màn hình hiển thị mũi tên liên kết.

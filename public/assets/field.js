@@ -104,6 +104,23 @@ function renderGanttChart(tasks) {
   const rowHeight = 36;
   const tableRows = [];
   const timelineRows = [];
+  const selectedColumns = new Set(columns.map(column => column.key));
+  const fields = siteplanTaskFields;
+  const assigned = selectedColumns.has('resourceNote') ? fields.resourceIndex(project) : new Map();
+  const taskIds = new Map();
+  const successors = new Map();
+  if (selectedColumns.has('predecessors') || selectedColumns.has('successors')) {
+    for (const task of project.tasks) taskIds.set(String(task.uid), task.id);
+  }
+  if (selectedColumns.has('successors')) {
+    for (const task of project.tasks) {
+      for (const link of task.predecessors || []) {
+        const uid = String(link.uid);
+        if (!successors.has(uid)) successors.set(uid, []);
+        successors.get(uid).push(fields.linkText(task.id, link));
+      }
+    }
+  }
   rows.forEach(({ task, start, finish }, index) => {
     const isSummary = task.hasChildren || task.summary;
     const isProject = task === project.summaryTask;
@@ -129,10 +146,21 @@ function renderGanttChart(tasks) {
       ${task.hasChildren ? `<button type="button" class="gantt-toggle" data-chart-toggle aria-expanded="${!collapsed}" aria-label="${escapeHTML(collapsed ? ui('Mở rộng') : ui('Thu gọn'))} ${name}">${collapsed ? '+' : '−'}</button>` : ''}
       ${isProject ? `<span class="gantt-tree-name">${name}</span>` : `<button type="button" class="gantt-tree-name" title="${name}">${name}</button>`}
     </div>`;
-    const values = { id: task.id, wbs: task.wbs, start: shortDay(start), duration, finish: shortDay(finish), progress: pct + '%' };
+    const values = {
+      id: task.id, wbs: task.wbs, start: shortDay(start), duration, finish: shortDay(finish), progress: pct + '%',
+      quantity: task.quantity, unit: task.unit, dailyQuantity: task.dailyQuantity, norm: task.norm,
+      resourceNote: fields.resourceText(task, assigned),
+      predecessors: selectedColumns.has('predecessors') ? (task.predecessors || [])
+        .map(link => fields.linkText(taskIds.get(String(link.uid)) ?? '#' + link.uid, link)).join(', ') : '',
+      successors: successors.get(String(task.uid))?.join(', ')
+    };
     tableRows.push(`<div class="gantt-row ${isSummary ? 'gantt-summary' : ''}" ${attrs}>
       <div class="gantt-cells">
-        ${columns.map(c => c.key === 'name' ? nameCell : `<span>${escapeHTML(values[c.key] || '—')}</span>`).join('')}
+        ${columns.map(c => {
+          if (c.key === 'name') return nameCell;
+          const value = escapeHTML(values[c.key] || '—');
+          return `<span data-column="${c.key}" title="${value}"><span class="gantt-cell-value">${value}</span></span>`;
+        }).join('')}
       </div></div>`);
     timelineRows.push(`<div class="gantt-time-row ${isSummary ? 'gantt-summary' : ''}" ${attrs}><div class="gantt-lane">${bar}</div></div>`);
   });
@@ -363,6 +391,7 @@ fieldEl('todayGroups').addEventListener('click', (event) => {
 fieldEl('chartColumns').addEventListener('click', (event) => {
   AppState.chartColumns = event.currentTarget.getAttribute('aria-pressed') !== 'true';
   customGanttColumns = null;
+  try { localStorage.removeItem(columnKey); } catch {}
   renderAll();
 });
 fieldEl('chartLinks').addEventListener('click', (event) => {

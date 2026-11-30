@@ -1,4 +1,17 @@
 const siteplanTranslations = {
+  "Liên kết chưa được áp dụng vì các liên kết trên Drive đã thay đổi.": ["The dependency was skipped because the links on Drive have changed.", "Drive 上的任务链接已更改，此依赖未应用。", "Drive のリンクが変更されたため、この依存関係は適用されませんでした。", "Drive의 연결이 변경되어 이 종속성이 적용되지 않았습니다."],
+  "Khối lượng": ["Quantity", "工程量", "数量", "수량"],
+  "Đơn vị": ["Unit", "单位", "単位", "단위"],
+  "KL/ngày": ["Quantity/day", "日工程量", "日当たり数量", "일일 작업량"],
+  "Định mức": ["Work norm", "定额", "作業原単位", "작업 표준량"],
+  "Liên kết trước": ["Predecessors", "前置任务", "先行タスク", "선행 작업"],
+  "Liên kết sau": ["Successors", "后续任务", "後続タスク", "후속 작업"],
+  "Để trống để dùng phân công từ tệp gốc.": ["Leave blank to use assignments from the source file.", "留空则使用源文件中的资源分配。", "空欄の場合は元ファイルの割り当てを使用します。", "비워 두면 원본 파일의 배정을 사용합니다."],
+  "Nhập theo STT. Ví dụ 12FS+2d, 15SS. Liên kết thay đổi trên Gantt, ngày kế hoạch giữ nguyên.": ["Use task IDs, e.g. 12FS+2d, 15SS. Links change on the Gantt chart while schedule dates stay fixed.", "按任务序号输入，例如 12FS+2d, 15SS。甘特图中的链接会更新，计划日期保持不变。", "タスク ID を入力します（例 12FS+2d, 15SS）。ガントチャートのリンクが変わり、計画日は維持されます。", "작업 번호를 입력하세요(예 12FS+2d, 15SS). 간트 차트의 연결이 바뀌며 계획 날짜는 유지됩니다."],
+  "Liên kết không hợp lệ. Hãy dùng STT trong dự án, ví dụ 12FS+2d, 15SS.": ["Invalid link. Use task IDs from this project, e.g. 12FS+2d, 15SS.", "链接无效。请使用本项目的任务序号，例如 12FS+2d, 15SS。", "リンクが無効です。このプロジェクトのタスク ID を使用してください（例 12FS+2d, 15SS）。", "잘못된 연결입니다. 이 프로젝트의 작업 번호를 사용하세요(예 12FS+2d, 15SS)."],
+  "Một công việc chỉ được chọn một lần trong danh sách liên kết trước.": ["List each predecessor only once.", "每项前置任务只能列出一次。", "各先行タスクは一度だけ指定してください。", "각 선행 작업은 한 번만 입력하세요."],
+  "Liên kết này tạo vòng lặp giữa các công việc.": ["This link would create a dependency cycle.", "此链接会导致任务循环依赖。", "このリンクはタスク間の循環依存を作ります。", "이 연결은 작업 간 순환 종속성을 만듭니다."],
+  "Thông số vượt quá độ dài cho phép.": ["The value exceeds its character limit.", "输入内容超过字符限制。", "入力値が文字数の上限を超えています。", "입력값이 글자 수 한도를 초과합니다."],
   "SitePlan Pro - Xem Tiến Độ Dự Án Xây Dựng": [
     "SitePlan Pro – Construction Schedule Viewer",
     "SitePlan Pro – 施工进度查看",

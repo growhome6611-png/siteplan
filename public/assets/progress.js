@@ -3,6 +3,8 @@ function connectProgressSync(drive) {
   const editDialog = el('progressDialog');
   const historyDialog = el('progressHistoryDialog');
   const schema = 'siteplan-progress-v1';
+  const { fields, parseLink, linkText, types } = siteplanTaskFields;
+  const fieldEntries = Object.entries(fields);
   const authorKey = 'siteplan_progress_author';
   const validDate = (value) => value === '' || (
     typeof value === 'string' && /^(?:19|20|21)\d\d-\d\d-\d\d$/.test(value)
@@ -109,6 +111,15 @@ function connectProgressSync(drive) {
         patch.start = src.start;
         patch.finish = src.finish;
       }
+      for (const [key, field] of fieldEntries) {
+        if (typeof src[key] === 'string' && src[key].length <= field.limit) patch[key] = src[key].trim();
+      }
+      if (Array.isArray(src.predecessors) && src.predecessors.length <= 100
+        && src.predecessors.every(link => link && typeof link.uid === 'string' && link.uid.length <= 80
+          && types.includes(link.type) && Number.isFinite(link.lagDays) && Math.abs(link.lagDays) <= 36500
+          && typeof link.lagLabel === 'string' && /^(?:-?\d+(?:\.\d+)?%)?$/.test(link.lagLabel) && link.lagLabel.length <= 20)) {
+        patch.predecessors = src.predecessors.map(({ uid, type, lagDays, lagLabel }) => ({ uid, type, lagDays, lagLabel }));
+      }
       if (!Object.keys(patch).length) return null;
       return { uid: data.uid, author: data.author.slice(0, 120), patch, createdTime: file.createdTime, id: file.id };
     } catch {
@@ -174,6 +185,19 @@ function connectProgressSync(drive) {
     }
   }
 
+  function wouldCreateCycle(uid, links, graph) {
+    const visited = new Set();
+    const remaining = links.map(link => link.uid);
+    while (remaining.length) {
+      const next = remaining.pop();
+      if (next === uid) return true;
+      if (visited.has(next)) continue;
+      visited.add(next);
+      for (const link of graph.get(next) || []) remaining.push(String(link.uid));
+    }
+    return false;
+  }
+
   function applyRecords(state, records) {
     const unchanged = records.size === state.records.size && [...records].every(([id, value]) => {
       const old = state.records.get(id);
@@ -185,9 +209,20 @@ function connectProgressSync(drive) {
     const history = new Map();
     const ordered = [...records.values()].sort((a, b) =>
       Date.parse(a.createdTime) - Date.parse(b.createdTime) || a.id.localeCompare(b.id, 'en'));
+    const graph = new Map([...state.originals].map(([uid, task]) => [uid, task.predecessors]));
     for (const record of ordered) {
+      const original = state.originals.get(record.uid);
+      if (!original || original.hasChildren || original.summary) continue;
+      const patch = { ...record.patch };
+      if ('predecessors' in patch) {
+        const ids = new Set(patch.predecessors.map(link => link.uid));
+        if (ids.size !== patch.predecessors.length || [...ids].some(uid => !graph.has(uid))
+          || wouldCreateCycle(record.uid, patch.predecessors, graph)) delete patch.predecessors;
+        else graph.set(record.uid, patch.predecessors);
+      }
+      if (!Object.keys(patch).length) continue;
       if (!history.has(record.uid)) history.set(record.uid, []);
-      history.get(record.uid).push(record);
+      history.get(record.uid).push({ ...record, patch });
     }
     state.history = history;
     state.project.tasks = state.project.tasks.map((task) => {
@@ -259,8 +294,36 @@ function connectProgressSync(drive) {
       percentComplete: Number(task.percentComplete) || 0,
       start: inputDate(task.start),
       finish: inputDate(task.finish),
-      notes: String(task.notes || '').slice(0, 1000)
+      notes: String(task.notes || '').slice(0, 1000),
+      ...Object.fromEntries(fieldEntries.map(([key]) => [key, String(task[key] ?? '')])),
+      predecessorText: predecessorText(task.predecessors)
     };
+  }
+
+  function predecessorText(links = []) {
+    const byUid = new Map(active.project.tasks.map(task => [String(task.uid), task.id]));
+    return links.map(link => linkText(byUid.get(String(link.uid)) ?? '#' + link.uid, link)).join(', ');
+  }
+
+  function readPredecessors(value) {
+    const tasks = active.project.tasks;
+    const byId = new Map();
+    for (const task of tasks) {
+      const id = String(task.id);
+      byId.set(id, byId.has(id) ? null : String(task.uid));
+    }
+    const links = value ? value.split(/[,;\n]/).map(part => parseLink(part, byId)) : [];
+    if (links.length > 100 || links.some(link => !link?.uid)) {
+      throw new Error(ui('Liên kết không hợp lệ. Hãy dùng STT trong dự án, ví dụ 12FS+2d, 15SS.'));
+    }
+    if (new Set(links.map(link => link.uid)).size !== links.length) {
+      throw new Error(ui('Một công việc chỉ được chọn một lần trong danh sách liên kết trước.'));
+    }
+    const graph = new Map(tasks.map(task => [String(task.uid), task.predecessors]));
+    if (wouldCreateCycle(draft.uid, links, graph)) {
+      throw new Error(ui('Liên kết này tạo vòng lặp giữa các công việc.'));
+    }
+    return links;
   }
 
   function readInput() {
@@ -276,7 +339,16 @@ function connectProgressSync(drive) {
     if (!validDate(start) || !validDate(finish) || start && finish && start > finish) {
       throw new Error(ui('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'));
     }
-    return { name, percentComplete, start, finish, notes };
+    const values = { name, percentComplete, start, finish, notes };
+    for (const [key, field] of fieldEntries) {
+      const value = el('edit-' + key).value.trim();
+      if (value === draft.original[key]) continue;
+      if (value.length > field.limit) throw new Error(ui('Thông số vượt quá độ dài cho phép.'));
+      values[key] = value;
+    }
+    const linkInput = el('edit-predecessors').value.trim();
+    if (linkInput !== draft.original.predecessorText) values.predecessors = readPredecessors(linkInput);
+    return values;
   }
 
   function formPatch(values, old) {
@@ -284,6 +356,10 @@ function connectProgressSync(drive) {
     if (values.name !== old.name.trim()) patch.name = values.name;
     if (values.percentComplete !== old.percentComplete) patch.percentComplete = values.percentComplete;
     if (values.notes !== old.notes) patch.notes = values.notes;
+    for (const [key] of fieldEntries) {
+      if (key in values) patch[key] = values[key];
+    }
+    if ('predecessors' in values) patch.predecessors = values.predecessors;
     if (values.start !== old.start || values.finish !== old.finish) {
       patch.start = values.start;
       patch.finish = values.finish;
@@ -301,6 +377,10 @@ function connectProgressSync(drive) {
       if ('percentComplete' in patch) parts.push(ui('Hoàn thành ') + patch.percentComplete + '%');
       if ('start' in patch) parts.push(ui('Bắt đầu ') + (patch.start || '—') + ui(' · Kết thúc ') + (patch.finish || '—'));
       if ('notes' in patch) parts.push(patch.notes ? ui('Ghi chú: ') + patch.notes : ui('Đã xóa ghi chú'));
+      for (const [key, field] of fieldEntries) {
+        if (key in patch) parts.push(ui(field.label) + ' · ' + (patch[key] || '—'));
+      }
+      if ('predecessors' in patch) parts.push(ui('Liên kết trước') + ' · ' + (predecessorText(patch.predecessors) || '—'));
       return `<article class="field-card text-sm"><strong>${escapeHTML(entry.author)}</strong>
         <p class="text-xs">${escapeHTML(formatDateFull(entry.createdTime))}</p>
         <p class="mt-1 whitespace-pre-wrap break-words">${escapeHTML(parts.join('\n'))}</p></article>`;
@@ -361,7 +441,12 @@ function connectProgressSync(drive) {
       applyRecords(state, new Map([...state.records, [id, record]]));
       try { localStorage.setItem(authorKey, name); } catch {}
       editDialog.close();
-      showToast(ui('Đã lưu cập nhật lên Google Drive.'), 'success');
+      const applied = state.history.get(record.uid)?.find(entry => entry.id === record.id);
+      if (patch.predecessors && !applied?.patch.predecessors) {
+        showToast(ui('Liên kết chưa được áp dụng vì các liên kết trên Drive đã thay đổi.'), 'info');
+      } else {
+        showToast(ui('Đã lưu cập nhật lên Google Drive.'), 'success');
+      }
       el('progressStatus').textContent = ui('Đã lưu lên Drive');
       syncProgress();
     } catch (error) {
@@ -440,6 +525,9 @@ function connectProgressSync(drive) {
     el('progressStart').value = values.start;
     el('progressFinish').value = values.finish;
     el('progressNotes').value = values.notes;
+    for (const [key] of fieldEntries) el('edit-' + key).value = values[key];
+    el('edit-resourceNote').placeholder = siteplanTaskFields.resourceText({ uid: task.uid }, siteplanTaskFields.resourceIndex(active.project));
+    el('edit-predecessors').value = values.predecessorText;
     el('progressFormStatus').textContent = '';
     try { el('progressAuthor').value = localStorage.getItem(authorKey) || ''; } catch {}
     editDialog.showModal();

@@ -1,3 +1,4 @@
+import './task-fields.js';
 import CFB from './cfb.js';
 import { openProject, openTable, fieldMapFor } from '../vendor/mpp/reader.js';
 import { readTasks } from '../vendor/mpp/tasks.js';
@@ -35,8 +36,11 @@ self.onmessage = ({ data: { buffer } }) => {
   try {
     const context = openProject(new Uint8Array(buffer), CFB);
     const { calendar } = context;
+    const taskLabels = context.customFieldInfo.names.task;
     const allTasks = readTasks(context, fieldMapFor(context, 'task'), openTable(context, 'TBkndTask'));
     const tasks = allTasks.filter((task) => task.id !== 0 && !task.null).map((task) => ({
+      ...globalThis.siteplanTaskFields.fromLabeledValues([...task.customFields, ...task.enterpriseFields]
+        .map(({ field, value }) => [taskLabels[field], value])),
       uid: String(task.uid),
       id: String(task.id),
       name: task.name || 'Công việc #' + task.id,
