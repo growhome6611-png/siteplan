@@ -1,9 +1,15 @@
-# SitePlan Pro · Xem tiến độ công trình
+# SitePlan Pro V2 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
-- Xem cây WBS, biểu đồ Gantt theo ngày/tuần/tháng, ngày bắt đầu–kết thúc, % hoàn thành, mốc tiến độ và liên kết tiền nhiệm.
-- Với bản XML, ứng dụng đọc thêm cờ đường găng và ghi chú. Hãy dùng **File → Save As → XML Format** trong Microsoft Project khi cần các trường này, hoặc khi tệp MPP đời cũ, được bảo vệ bằng mật khẩu hay có cấu trúc bộ đọc hiện tại chưa hỗ trợ.
+## Xem và tra cứu tiến độ
+
+- **Hôm nay** hiển thị công việc chưa hoàn thành đang nằm trong khoảng ngày dự kiến, việc đến hạn từ hôm nay đến hết sáu ngày tiếp theo và việc đã qua ngày kết thúc. Lọc theo hạng mục cấp đầu của WBS. Bấm **Gantt** để nhảy tới một công việc.
+- **Bảng & Gantt** căn bảng và biểu đồ trên cùng dòng. Bảng đầy đủ có STT, tên, bắt đầu, thời lượng và kết thúc. Trên điện thoại dọc, bản thu gọn ghim cột tên. Bấm **Đủ cột** để xem cả bảng bằng cách cuộn ngang, hoặc xoay ngang máy và bấm **Toàn màn hình**. Có thu/mở hạng mục, ngày/tuần/tháng, mốc tiến độ, đường hôm nay và mũi tên FS/SS/FF/SF giữa các dòng đang hiện. Ngày hiển thị theo ngày/tháng. Nội dung Trung–Việt trong tệp được giữ nguyên.
+- **Nguồn lực** đọc tên, nhóm, loại và công việc được phân công nếu bộ đọc lấy được bảng Resources và Assignments từ MPP/XML. Có thể tìm theo tên hoặc nhóm và nhảy đến Gantt từ danh sách phân công.
+- **So sánh tiến độ** mở bản cũ từ thiết bị để đối chiếu với bản đang xem. Chỉ dùng MPP/XML lưu từ cùng một dự án vì UID chỉ xác định công việc trong phạm vi dự án đó. Kết quả gồm thay đổi ngày bắt đầu, ngày kết thúc, tên, % hoàn thành và công việc thêm/bỏ. Mức sớm/lùi tính theo ngày lịch.
+- **In / Lưu PDF** trong mục Hôm nay dùng để chia sẻ bản tóm tắt qua Feishu. **PDF Gantt** tạo bố cục A4 ngang theo khoảng ngày đã chọn, lọc theo công việc đang hiển thị. Trình duyệt cung cấp thao tác in hoặc lưu PDF. Bản Gantt trên màn hình hiển thị mũi tên liên kết.
+- Với tệp Project 2007 trở về trước hoặc khi cần đọc cờ đường găng và ghi chú, xuất **File → Save As → XML Format** trong Microsoft Project. Phiên bản này đọc trực tiếp định dạng MPP14.
 - Tiến độ chung trên màn hình là mức ước tính theo % hoàn thành và thời lượng của các công việc cấp thấp nhất. App giữ các ngày và % đã lưu trong file, không chạy lại công thức lập lịch của Microsoft Project.
 - Tệp mở từ thiết bị có danh sách gần đây và có thể xem ngoại tuyến sau khi ứng dụng tải xong lần đầu. Tệp Drive yêu cầu kết nối mạng và giữ trong phiên xem.
 
@@ -25,11 +31,10 @@ Tham chiếu cấu hình [Google OAuth](https://developers.google.com/identity/o
 
 ## 3. Cách đưa tiến độ xuống công trường
 
-| Người quản lý tiến độ | Người xem |
-| --- | --- |
-| Tạo thư mục Google Drive ở chế độ **Bị hạn chế**, chia sẻ quyền **Người xem** cho Gmail của đội. Bảo đảm người xem được tải tệp để app có thể hiển thị. | Mở link app, chọn **Google Drive** và dùng đúng Gmail được chia sẻ. |
-| Đưa tệp MPP hoặc XML vào thư mục. Mỗi lần phát hành có thể thay phiên bản của tệp hoặc tải một bản mới. | Dán link thư mục lần đầu. Người quản lý có thể gửi link từ nút **Sao chép link ứng dụng** để tự điền thư mục. |
-| Có thể tạo thư mục con theo dự án hoặc theo giai đoạn. | Mở thư mục dự án, bấm **Làm mới** nếu đã mở danh sách. Các tệp mới sửa nằm ở đầu danh sách tệp. Bấm lại vào tệp để xem phiên bản hiện hành. |
+1. Tạo **mỗi công trình một thư mục Drive riêng** để phát hành tiến độ. Để chế độ **Bị hạn chế**, chia sẻ quyền **Người xem** cho Gmail của đội và bảo đảm họ được phép tải tệp. Có thể giữ tệp tham khảo ở thư mục khác.
+2. Tải bản tiến độ chính thức vào thư mục. Có thể cập nhật phiên bản của tệp đang có hoặc tải bản phát hành mới vào cùng thư mục.
+3. Trong ứng dụng, mở đúng thư mục và bấm **Sao chép link mở bản mới nhất**. Người nhận mở link và đăng nhập. Ứng dụng mở tệp tiến độ có thời điểm sửa trên Drive gần nhất, trong thư mục được chỉ định. Nút **Sao chép link ứng dụng** phục vụ việc gửi link danh sách để người nhận tự chọn phiên bản.
+4. Khi quay lại tab hoặc khoảng một phút một lần trong lúc trang đang mở, ứng dụng kiểm tra bản cập nhật và hiện **Có bản mới** nếu phát hiện thay đổi. Với tệp chọn thủ công, ứng dụng theo dõi chính tệp đó. Với link bản mới nhất, ứng dụng kiểm tra tệp mới nhất trong thư mục. Bấm thông báo để mở bản cập nhật.
 
 Tệp Drive và nội dung tiến độ không đi qua máy chủ Vercel. Đăng xuất trong ứng dụng sẽ đóng bản tiến độ Drive đang xem. Google Drive là nơi duy trì quyền chia sẻ và nơi người phụ trách tải bản cập nhật lên.
 
@@ -43,3 +48,5 @@ Tệp Drive và nội dung tiến độ không đi qua máy chủ Vercel. Đăng
 Chạy `npm ci`, `npm run build`, rồi `npm start`. Mở [localhost:4173](http://localhost:4173). Nếu thử đăng nhập với máy cục bộ, đăng ký origin `http://localhost:4173` và đặt `GOOGLE_CLIENT_ID` trước khi chạy build.
 
 Bộ đọc MPP dùng mã từ [MPP Reader](https://github.com/danielestop/mpp-viewer), dựa trên [MPXJ](https://www.mpxj.org/). Mã nguồn của bộ đọc này cùng thông báo bản quyền và giấy phép được giữ trong `vendor/mpp`. SheetJS được đóng gói tại `public/assets`.
+
+Tham khảo cách tổ chức các chế độ xem và xuất PDF từ [iProject Viewer](https://apps.apple.com/us/app/iproject-viewer/id463199295) và [MPP Viewer](https://apps.apple.com/us/app/mpp-viewer/id6760091078?l=vi).
