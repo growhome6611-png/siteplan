@@ -27,3 +27,7 @@ self.addEventListener('fetch', (event) => {
       (await cache.match(url.pathname)) || fetch(request)));
   }
 });
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SITEPLAN_ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
+});

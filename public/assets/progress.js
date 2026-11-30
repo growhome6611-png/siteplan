@@ -19,11 +19,11 @@ function connectProgressSync(drive) {
   }
 
   function canWrite(state) {
-    return Boolean(state && drive.user() && state.ref.path.at(-1).canAddChildren && state.ref.file.capabilities?.canEdit);
+    return Boolean(state?.ref && drive.user() && state.ref.path.at(-1).canAddChildren && state.ref.file.capabilities?.canEdit);
   }
 
   function refreshControls() {
-    el('progressToolbar').classList.toggle('hidden', !active);
+    el('progressToolbar').classList.toggle('hidden', !active?.ref);
     el('progressMode').hidden = !canWrite(active);
     el('progressMode').textContent = drive.writerActive() ? 'Tắt cập nhật' : 'Bật cập nhật';
     el('progressMode').setAttribute('aria-pressed', String(drive.writerActive()));
@@ -38,12 +38,19 @@ function connectProgressSync(drive) {
     const task = currentTask();
     const events = task ? active.history.get(String(task.uid)) : undefined;
     const last = events?.at(-1);
-    const editable = task && active.ready && !task.hasChildren && !task.summary && canWrite(active) && drive.writerActive();
-    el('progressTask').hidden = !editable && !last;
+    const leaf = task && !task.hasChildren && !task.summary;
+    const editable = leaf && active.ready && (!active.ref || canWrite(active));
+    const direct = editable && (!active.ref || drive.writerActive());
+    el('progressTask').hidden = !task;
     el('progressEdit').hidden = !editable;
+    el('progressEdit').textContent = direct ? 'Cập nhật công việc' : 'Bật cập nhật để chỉnh sửa';
     el('progressHistory').hidden = !last;
-    el('progressTaskLatest').textContent = last
-      ? 'Cập nhật ' + formatDateFull(last.createdTime) + ' · ' + last.author
+    el('progressTaskLatest').textContent = !leaf
+      ? 'Hạng mục tổng lấy % từ các công việc cấp chi tiết khi có cập nhật.'
+      : last ? 'Cập nhật ' + formatDateFull(last.createdTime) + ' · ' + last.author
+      : !active.ref ? 'Tệp trên thiết bị · thay đổi lưu trong ứng dụng trên máy này.'
+      : !active.ready ? 'Đang chờ đồng bộ dữ liệu.'
+      : !canWrite(active) ? 'Chế độ xem · tài khoản cần quyền chỉnh sửa tệp và thư mục trên Drive.'
       : 'Có thể cập nhật công việc này.';
     if (historyDialog.open) renderHistory();
   }
@@ -65,23 +72,24 @@ function connectProgressSync(drive) {
     el('progressStatus').textContent = '';
     el('progressRefresh').disabled = false;
     const project = AppState.currentProject;
-    if (supported(project)) {
+    const shared = supported(project);
+    if (shared || (project && !project.drive)) {
       active = {
         project,
-        ref: project.driveRef,
+        ref: shared ? project.driveRef : null,
         originals: new Map(project.tasks.map((task) => [String(task.uid), task])),
         originalSummary: project.summaryTask,
         records: new Map(),
         confirmed: new Map(),
         history: new Map(),
-        ready: false,
+        ready: !shared,
         latest: 0,
         lastFullScan: 0
       };
-      el('progressStatus').textContent = 'Đang tải cập nhật từ Drive…';
+      if (shared) el('progressStatus').textContent = 'Đang tải cập nhật từ Drive…';
     }
     refreshControls();
-    if (active) syncProgress();
+    if (shared) syncProgress();
   }
 
   function decode(file) {
@@ -110,8 +118,8 @@ function connectProgressSync(drive) {
 
   async function syncProgress(force = false) {
     const state = active;
-    if (!state || state.sync || !navigator.onLine) {
-      if (state && !navigator.onLine) el('progressStatus').textContent = 'Ngoại tuyến · đang xem bản đã tải.';
+    if (!state?.ref || state.sync || !navigator.onLine) {
+      if (state?.ref && !navigator.onLine) el('progressStatus').textContent = 'Ngoại tuyến · đang xem bản đã tải.';
       return;
     }
     const request = state.sync = new AbortController();
@@ -301,7 +309,9 @@ function connectProgressSync(drive) {
 
   async function saveProgress(event) {
     event.preventDefault();
-    if (saving || !active || !draft || draft.state !== active || !canWrite(active) || !drive.writerActive()) return;
+    if (saving || !active || !draft || draft.state !== active) return;
+    if (!active.ref) return saveLocalProgress(active, draft);
+    if (!canWrite(active) || !drive.writerActive()) return;
     const state = active;
     const editing = draft;
     const info = el('progressFormStatus');
@@ -371,13 +381,57 @@ function connectProgressSync(drive) {
     }
   }
 
+  async function saveLocalProgress(state, editing) {
+    const info = el('progressFormStatus');
+    try {
+      const patch = formPatch(readInput(), editing.original);
+      if (!Object.keys(patch).length) throw new Error('Chưa có thay đổi để lưu.');
+      if ('start' in patch && patch.start === editing.original.start) delete patch.start;
+      if ('finish' in patch && patch.finish === editing.original.finish) delete patch.finish;
+      const project = state.project;
+      const updated = {
+        ...project,
+        tasks: project.tasks.map((task) => String(task.uid) === editing.uid ? { ...task, ...patch } : task),
+        updatedAt: new Date().toISOString()
+      };
+      updateSummaryProgress({ ...state, project: updated });
+      saving = true;
+      el('progressSave').disabled = true;
+      el('progressCancel').disabled = true;
+      if (!await ProjectDB.saveProject(updated)) throw new Error('Chưa lưu được trên thiết bị. Kiểm tra quyền lưu của trình duyệt.');
+      if (active !== state) return;
+      Object.assign(project, updated);
+      renderAll();
+      openTaskDetail(editing.uid);
+      editDialog.close();
+      showToast('Đã lưu thay đổi trên thiết bị.', 'success');
+    } catch (error) {
+      if (active === state) info.textContent = error.message;
+    } finally {
+      if (active === state) {
+        saving = false;
+        el('progressSave').disabled = false;
+        el('progressCancel').disabled = false;
+      }
+    }
+  }
+
   el('progressMode').addEventListener('click', () => {
     if (canWrite(active)) drive.requestEditing(active.project);
   });
   el('progressRefresh').addEventListener('click', () => syncProgress(true));
   el('progressEdit').addEventListener('click', () => {
     const task = currentTask();
-    if (!task || !active.ready || task.summary || task.hasChildren || !canWrite(active) || !drive.writerActive()) return;
+    if (!task || !active.ready || task.summary || task.hasChildren) return;
+    if (active.ref && !drive.writerActive()) {
+      if (canWrite(active)) drive.requestEditing(active.project);
+      return;
+    }
+    el('progressAuthorLabel').classList.toggle('hidden', !active.ref);
+    el('progressSave').textContent = active.ref ? 'Lưu và đồng bộ' : 'Lưu trên thiết bị';
+    el('progressSaveHint').textContent = active.ref
+      ? 'Lưu thay đổi vào Drive. Ngày sửa dùng để theo dõi trên app.'
+      : 'Lưu vào ứng dụng trên máy này. Muốn chia sẻ, hãy mở tệp tiến độ từ Google Drive.';
     draft = { state: active, uid: String(task.uid), original: editValues(task) };
     const values = draft.original;
     el('progressEditName').textContent = task.wbs + ' · ' + task.name;
@@ -400,7 +454,7 @@ function connectProgressSync(drive) {
   });
   document.addEventListener('siteplan:editor', () => {
     refreshControls();
-    if (!drive.writerActive() && editDialog.open && !saving) editDialog.close();
+    if (active?.ref && !drive.writerActive() && editDialog.open && !saving) editDialog.close();
   });
   document.addEventListener('siteplan:project', resetProject);
   document.addEventListener('siteplan:detail', refreshTask);

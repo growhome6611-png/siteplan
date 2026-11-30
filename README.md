@@ -1,4 +1,4 @@
-# SitePlan Pro V3 · Xem tiến độ công trình
+# SitePlan Pro V3.1 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -12,6 +12,12 @@
 - Với tệp Project 2007 trở về trước hoặc khi cần đọc cờ đường găng và ghi chú, xuất **File → Save As → XML Format** trong Microsoft Project. Phiên bản này đọc trực tiếp định dạng MPP14.
 - Tiến độ chung trên màn hình là mức ước tính theo % hoàn thành và thời lượng của các công việc cấp thấp nhất. App giữ các ngày và % đã lưu trong file, không chạy lại công thức lập lịch của Microsoft Project.
 - Tệp mở từ thiết bị có danh sách gần đây và có thể xem ngoại tuyến sau khi ứng dụng tải xong lần đầu. Tệp Drive yêu cầu kết nối mạng và giữ trong phiên xem.
+
+## Sửa % ngay trên tệp mở từ máy
+
+Chọn công việc cấp chi tiết trong WBS, Hôm nay hoặc Gantt, bấm **Cập nhật công việc**, sửa % rồi chọn **Lưu trên thiết bị**. Mở lại bản đã lưu qua biểu tượng Lịch sử dự án. Các sửa đổi cục bộ lưu trong trình duyệt. Muốn cả nhóm thấy thay đổi, mở cùng tệp từ Drive và thực hiện cập nhật ở bản dùng chung.
+
+Sau khi triển khai phiên bản mới, nếu app đã cài hiển thị **App update available** hoặc **Tải phiên bản mới**, chọn cập nhật. Đóng toàn bộ cửa sổ SitePlan và mở lại từ đúng địa chỉ Vercel nếu vẫn thấy giao diện cũ.
 
 ## Cập nhật chung trên nhiều thiết bị
 
@@ -40,6 +46,8 @@ Khi hai người sửa các trường khác nhau, app giữ cả hai. Nếu sử
 5. Mở URL Vercel, chọn **Google Drive → Đăng nhập Google** và dùng Gmail được chia sẻ. Nếu trình duyệt trong ứng dụng nhắn tin chặn đăng nhập, mở link bằng Chrome hoặc Safari. Mỗi phiên được cấp có thời hạn, lần sau có thể phải chọn tài khoản lại.
 
 Tham chiếu cấu hình [Google OAuth](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid), [quyền Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [nhóm người dùng Google OAuth](https://support.google.com/cloud/answer/15549945) và [biến môi trường Vercel](https://vercel.com/docs/environment-variables).
+
+Có thể thử cấu hình ngay trong app. Vào **Google Drive → Cấu hình đăng nhập Google trên thiết bị**, dùng đúng địa chỉ app hiện trong mục này cho **Authorized JavaScript origins**, dán **OAuth Client ID** và lưu. Cấu hình thử áp dụng cho trình duyệt hiện tại. Để các máy dùng chung, thêm biến GOOGLE_CLIENT_ID trên Vercel cho đúng môi trường rồi triển khai lại.
 
 ## 3. Cách đưa tiến độ xuống công trường
 

@@ -1,5 +1,10 @@
 (() => {
   const config = window.SITEPLAN_CONFIG || {};
+  const clientKey = 'siteplan_oauth_client_id';
+  const clientPattern = /^[A-Za-z0-9-]+\.apps\.googleusercontent\.com$/;
+  let deviceClientId = '';
+  try { deviceClientId = localStorage.getItem(clientKey) || ''; } catch {}
+  const googleClientId = config.googleClientId || (clientPattern.test(deviceClientId) ? deviceClientId : '');
   const scope = 'https://www.googleapis.com/auth/drive.readonly';
   const writeScope = 'https://www.googleapis.com/auth/drive';
   const idPattern = /^[A-Za-z0-9_-]{1,256}$/;
@@ -71,12 +76,13 @@
   function updateControls() {
     const connected = Boolean(apiSession);
     el('driveConnect').classList.toggle('hidden', connected);
-    el('driveConnect').disabled = !config.googleClientId;
+    el('driveConnect').disabled = !googleClientId;
+    el('driveSetup').hidden = Boolean(config.googleClientId);
     el('driveDisconnect').classList.toggle('hidden', !connected);
     el('driveRefresh').classList.toggle('hidden', !connected || !trail.length);
     el('driveCopy').classList.toggle('hidden', !connected || !trail.length);
     el('driveCopyLatest').classList.toggle('hidden', !connected || !trail.length);
-    el('driveListButton').disabled = !config.googleClientId;
+    el('driveListButton').disabled = !googleClientId;
     el('driveLocation').hidden = !connected || !trail.length;
     el('driveUp').hidden = trail.length < 2;
     el('driveFolderName').textContent = folderName;
@@ -129,7 +135,7 @@
   }
 
   function requestSignIn() {
-    if (!config.googleClientId || pendingCredential) return;
+    if (!googleClientId || pendingCredential) return;
     const oauth = window.google?.accounts?.oauth2;
     if (!oauth) {
       message('Đang tải đăng nhập Google. Bấm lại sau khi cửa sổ sẵn sàng.');
@@ -138,7 +144,7 @@
     }
     try {
       client ||= oauth.initTokenClient({
-        client_id: config.googleClientId,
+        client_id: googleClientId,
         scope,
         include_granted_scopes: false,
         callback: receiveToken,
@@ -171,7 +177,7 @@
     requestingWriter = true;
     try {
       const tokenClient = window.google.accounts.oauth2.initTokenClient({
-        client_id: config.googleClientId,
+        client_id: googleClientId,
         scope: writeScope,
         include_granted_scopes: false,
         login_hint: session.user.emailAddress,
@@ -214,7 +220,12 @@
   async function receiveToken(response) {
     pendingCredential = false;
     if (!response.access_token || !String(response.scope ?? '').split(/\s+/).includes(scope)) {
-      message('Google chưa cấp quyền đọc Drive. Đăng nhập lại và chọn quyền xem tệp Drive.');
+      const errors = {
+        origin_mismatch: 'Google chưa cho phép địa chỉ ' + location.origin + '. Thêm địa chỉ này vào Authorized JavaScript origins.',
+        invalid_client: 'Google không nhận OAuth Client ID. Kiểm tra cấu hình Web application.',
+        access_denied: 'Google từ chối cấp quyền. Kiểm tra Test users và xác nhận quyền đọc Drive.'
+      };
+      message(errors[response.error] || 'Google chưa cấp quyền đọc Drive. Đăng nhập lại và chọn quyền xem tệp Drive.');
       return;
     }
     const session = apiSession = { token: response.access_token };
@@ -422,16 +433,35 @@
   el('driveOpen').addEventListener('click', () => {
     dialog.showModal();
     updateControls();
-    if (!config.googleClientId) {
-      message('Chưa cấu hình đăng nhập Drive. Có thể mở tệp trên thiết bị hoặc xem dữ liệu mẫu.');
+    if (!googleClientId) {
+      el('driveSetup').open = true;
+      message('Chưa có Google OAuth Client ID. Điền cấu hình bên dưới để bật đăng nhập.');
     } else if (!apiSession) {
       loadIdentity().catch(handleError);
     } else if (trail.length) {
       showFolder(trail);
     }
   });
+  el('driveOrigin').textContent = location.origin;
+  el('driveClientId').value = deviceClientId;
+  el('driveSetupForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = el('driveClientId').value.trim();
+    if (value && !clientPattern.test(value)) {
+      message('Nhập Client ID loại Web application có đuôi .apps.googleusercontent.com.');
+      return;
+    }
+    try {
+      if (value) localStorage.setItem(clientKey, value);
+      else localStorage.removeItem(clientKey);
+      sessionStorage.setItem('siteplan_reopen_drive', '1');
+      location.reload();
+    } catch {
+      message('Trình duyệt chưa cho phép lưu cấu hình.');
+    }
+  });
   el('driveConnect').addEventListener('pointerenter', () => {
-    if (config.googleClientId) loadIdentity().catch(handleError);
+    if (googleClientId) loadIdentity().catch(handleError);
   });
   el('driveConnect').addEventListener('click', requestSignIn);
   el('driveDisconnect').addEventListener('click', () => {
@@ -537,5 +567,10 @@
     validId: (id) => typeof id === 'string' && idPattern.test(id)
   });
   updateControls();
-  if (config.googleClientId && (hasSharedFolder || autoOpenLatest)) el('driveOpen').click();
+  let reopen = false;
+  try {
+    reopen = sessionStorage.getItem('siteplan_reopen_drive') === '1';
+    sessionStorage.removeItem('siteplan_reopen_drive');
+  } catch {}
+  if (reopen || (googleClientId && (hasSharedFolder || autoOpenLatest))) el('driveOpen').click();
 })();

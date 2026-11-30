@@ -50,14 +50,17 @@ const ProjectDB = {
     try {
       const db = await this.open();
       const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      project.lastOpened = Date.now();
-      store.put(project);
-      localStorage.setItem('siteplan_last_project_id', project.id);
-      return new Promise((resolve) => {
+      const saved = await new Promise((resolve) => {
         tx.oncomplete = () => resolve(true);
+        tx.onabort = () => resolve(false);
         tx.onerror = () => resolve(false);
+        project.lastOpened = Date.now();
+        tx.objectStore(this.storeName).put(project);
       });
+      if (saved) {
+        try { localStorage.setItem('siteplan_last_project_id', project.id); } catch {}
+      }
+      return saved;
     } catch (e) {
       console.warn('Lỗi lưu IndexedDB:', e);
       return false;
@@ -1372,6 +1375,24 @@ window.addEventListener('appinstalled', () => {
 });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(console.warn);
+    navigator.serviceWorker.register('/sw.js').then((registration) => {
+      const notice = document.getElementById('appUpdateNotice');
+      const showWaiting = () => {
+        if (registration.waiting && navigator.serviceWorker.controller) notice.classList.remove('hidden');
+      };
+      showWaiting();
+      registration.addEventListener('updatefound', () => {
+        registration.installing?.addEventListener('statechange', showWaiting);
+      });
+      document.getElementById('appUpdateButton').addEventListener('click', () => {
+        if (!registration.waiting) return;
+        const reload = () => location.reload();
+        navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+        registration.waiting.postMessage('SITEPLAN_ACTIVATE_UPDATE');
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && navigator.onLine) registration.update().catch(() => {});
+      });
+    }).catch(console.warn);
   });
 }
