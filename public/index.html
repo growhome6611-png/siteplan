@@ -13,10 +13,13 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="icon" href="/icons/icon-192.png" />
   <link rel="stylesheet" href="/assets/siteplan.css" />
+  <script defer src="/assets/translations.js"></script>
+  <script defer src="/assets/language.js"></script>
   <script defer src="/assets/config.js"></script>
   <script defer src="/assets/xlsx.js"></script>
   <script defer src="/assets/app.js"></script>
   <script defer src="/assets/field.js"></script>
+  <script defer src="/assets/gantt-layout.js"></script>
   <script defer src="/assets/plans.js"></script>
   <link rel="stylesheet" href="/assets/schedule.css" />
   <style id="chartPrintSheet" media="not all">@page { size: A4 landscape; margin: 10mm; }</style>
@@ -129,6 +132,13 @@
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 3h6l8 14-3 5H4l-3-5zM9 3l8 14m-2-14L7 17m-6 0h22"/></svg>
           Google Drive
         </button>
+        <select id="siteplanLanguage" data-language-picker aria-label="Language / Ngôn ngữ" class="field-button shrink-0">
+          <option value="vi" lang="vi">Tiếng Việt</option>
+          <option value="en" lang="en">English</option>
+          <option value="zh-CN" lang="zh-CN">简体中文</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="ko" lang="ko">한국어</option>
+        </select>
         <span id="googleSessionBadge" class="text-xs font-semibold text-slate-500 dark:text-slate-300" role="status">Google · Đang kiểm tra phiên</span>
         <button id="installApp" type="button" class="drive-link rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cài ứng dụng</button>
       </div>
@@ -353,33 +363,26 @@
     <!-- Bảng công việc và Gantt dùng chung dòng -->
     <section id="ganttViewSection" class="hidden">
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <!-- Thanh điều khiển Zoom & Chú thích Gantt -->
-        <div class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50">
-          <!-- Chú thích màu -->
-          <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span>Hạng mục tổng</span><span id="chartCriticalLegend" class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Đường găng</span>
-            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500 inline-block"></span>Thường</span>
-            <span class="inline-flex items-center gap-1"><span class="w-0.5 h-3 bg-amber-500 inline-block"></span>Hôm nay</span>
+        <div class="gantt-toolbar">
+          <div class="gantt-toolbar-title">
+            <strong>Biểu đồ Gantt</strong>
+            <span id="chartToolbarProject"></span>
           </div>
-
-          <!-- Nút chuyển tỷ lệ zoom -->
-          <div class="flex items-center gap-1 bg-slate-200/80 dark:bg-slate-800 p-0.5 rounded-lg">
-            <button data-zoom="day" class="gantt-zoom-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">Ngày</button>
-            <button data-zoom="week" class="gantt-zoom-btn active px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm transition">Tuần</button>
-            <button data-zoom="month" class="gantt-zoom-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">Tháng</button>
+          <div class="gantt-toolbar-actions">
+            <button id="chartLandscape" type="button" class="field-button">Màn hình ngang</button>
+            <button id="chartExpand" type="button" class="field-button" aria-pressed="false">Toàn màn hình</button>
+            <button id="chartSettingsOpen" type="button" class="field-button" aria-haspopup="dialog">Tùy chọn Gantt</button>
           </div>
         </div>
-
-        <div class="flex flex-wrap gap-2 px-3 py-2">
-          <button id="chartColumns" type="button" class="field-button" aria-pressed="false">Đủ cột</button>
-          <button id="chartLinks" type="button" class="field-button" aria-pressed="true">Mũi tên liên kết</button>
-          <button id="chartToday" type="button" class="field-button">Về hôm nay</button>
-          <button id="chartPrintOpen" type="button" class="field-button">PDF Gantt</button>
-          <button id="chartExpand" type="button" class="field-button" aria-pressed="false">Toàn màn hình</button>
-          <label class="field-button inline-flex items-center gap-1">Đến ngày <input id="chartDate" type="date" class="bg-transparent" /></label>
-        </div>
-        <div id="ganttWrapper" class="gantt-scroll gantt-wrapper" tabindex="0" aria-label="Bảng công việc và biểu đồ Gantt, cuộn ngang để xem tiếp">
-          <div id="ganttCanvas" class="min-w-full"></div>
+        <div id="ganttCanvas" class="gantt-workspace">
+          <p id="chartEmpty" class="hidden p-6 text-sm">Không có công việc phù hợp.</p>
+          <div id="ganttTaskPane" class="gantt-pane gantt-scroll" tabindex="0" aria-label="Bảng công việc">
+            <div id="ganttTableContent" class="gantt-board"></div>
+          </div>
+          <div id="ganttDivider" role="separator" aria-orientation="vertical" aria-controls="ganttTaskPane ganttWrapper" aria-label="Độ rộng bảng công việc" tabindex="0"><span aria-hidden="true">‹›</span></div>
+          <div id="ganttWrapper" class="gantt-pane gantt-scroll" tabindex="0" aria-label="Trục thời gian Gantt">
+            <div id="ganttTimelineContent" class="gantt-board"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -599,6 +602,64 @@
     <p id="compareStatus" role="status" class="mt-3 text-sm"></p>
     <div id="compareResults" class="mt-3 space-y-2"></div>
     <form method="dialog" class="mt-4"><button type="submit" class="field-button">Đóng</button></form>
+  </dialog>
+  <dialog id="chartSettingsDialog" class="field-dialog" aria-labelledby="chartSettingsTitle">
+    <div class="flex items-center justify-between gap-2">
+      <h2 id="chartSettingsTitle" class="text-lg font-extrabold">Tùy chọn Gantt</h2>
+      <form method="dialog"><button class="field-button" type="submit">Đóng</button></form>
+    </div>
+    <div class="chart-options-grid">
+      <fieldset>
+        <legend>Tỷ lệ thời gian</legend>
+        <div class="flex flex-wrap gap-1">
+          <button data-zoom="day" class="gantt-zoom-btn field-button" type="button" aria-pressed="false">Ngày</button>
+          <button data-zoom="week" class="gantt-zoom-btn field-button" type="button" aria-pressed="true">Tuần</button>
+          <button data-zoom="month" class="gantt-zoom-btn field-button" type="button" aria-pressed="false">Tháng</button>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-1">
+          <button id="chartToday" type="button" class="field-button">Về hôm nay</button>
+          <label class="field-button inline-flex items-center gap-1">Đến ngày <input id="chartDate" type="date" class="bg-transparent" /></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Bảng công việc</legend>
+        <div class="flex flex-wrap gap-1">
+          <button id="chartColumns" type="button" class="field-button" aria-pressed="false">Đủ cột</button>
+          <button id="chartLinks" type="button" class="field-button" aria-pressed="true">Mũi tên liên kết</button>
+          <button id="chartResetSplit" type="button" class="field-button">Chia đều hai bên</button>
+        </div>
+        <div id="chartColumnChoices" class="chart-column-choices mt-2"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Lọc và sắp xếp</legend>
+        <label for="chartSearch" class="block text-sm">Tìm công việc</label>
+        <input id="chartSearch" type="search" class="field-button mt-1 w-full" />
+        <div class="mt-2 grid grid-cols-2 gap-2">
+          <label for="chartFilter" class="text-sm">Bộ lọc
+            <select id="chartFilter" class="field-button mt-1 w-full">
+              <option value="all">Tất cả</option><option value="inprogress">Đang tiến hành</option><option value="delayed">Trễ hạn</option><option value="critical">Đường găng</option><option value="completed">Hoàn thành</option>
+            </select>
+          </label>
+          <label for="chartSort" class="text-sm">Sắp xếp trong cùng hạng mục
+            <select id="chartSort" class="field-button mt-1 w-full">
+              <option value="original">Theo WBS gốc</option><option value="start">Ngày bắt đầu</option><option value="finish">Ngày kết thúc</option><option value="progress">% Hoàn thành (cao đến thấp)</option>
+            </select>
+          </label>
+        </div>
+        <label for="chartOutline" class="mt-2 block text-sm">Cấp WBS hiển thị</label>
+        <select id="chartOutline" class="field-button mt-1 w-full"></select>
+      </fieldset>
+      <fieldset>
+        <legend>In và chuyển màn hình</legend>
+        <div class="flex flex-wrap gap-1">
+          <button id="chartPrintOpen" type="button" class="field-button">PDF Gantt</button>
+          <button data-chart-view="plan" class="field-button" type="button">Kế hoạch</button>
+          <button data-chart-view="list" class="field-button" type="button">Danh sách WBS</button>
+          <button data-chart-view="resources" class="field-button" type="button">Nguồn lực</button>
+        </div>
+      </fieldset>
+    </div>
+    <p class="mt-2 text-xs" id="chartOrientationHelp" role="status"></p>
   </dialog>
   <dialog id="chartPrintDialog" aria-labelledby="chartPrintTitle" class="field-dialog">
     <div class="chart-print-controls">

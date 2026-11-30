@@ -267,10 +267,10 @@ function parseMSProjectXML(xmlText, fileName) {
   const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
   const parserError = xmlDoc.querySelector('parsererror');
   if (parserError) {
-    throw new Error('Tệp XML không hợp lệ hoặc bị lỗi định dạng.');
+    throw new Error(ui('Tệp XML không hợp lệ hoặc bị lỗi định dạng.'));
   }
 
-  if (xmlDoc.doctype) throw new Error('Tệp XML có khai báo DTD. Hãy xuất lại XML từ Microsoft Project.');
+  if (xmlDoc.doctype) throw new Error(ui('Tệp XML có khai báo DTD. Hãy xuất lại XML từ Microsoft Project.'));
 
   // Lấy tên dự án từ thẻ <Title> hoặc <Name> của <Project>
   const projectNode = xmlDoc.querySelector('Project');
@@ -358,7 +358,7 @@ function parseMSProjectXML(xmlText, fileName) {
     });
   });
 
-  if (!rawTasks.length) throw new Error('Tệp XML không có công việc để hiển thị.');
+  if (!rawTasks.length) throw new Error(ui('Tệp XML không có công việc để hiển thị.'));
   const structuredTasks = buildHierarchyFromOutline(rawTasks);
   const resourceTypes = { 0: 'MATERIAL', 1: 'WORK', 2: 'COST' };
   const resources = [...projectNode.querySelectorAll(':scope > Resources > Resource')].flatMap((node) => {
@@ -385,7 +385,7 @@ function parseMSProjectXML(xmlText, fileName) {
 
 function parseExcelWorkbook(arrayBuffer, fileName) {
   if (typeof XLSX === 'undefined') {
-    throw new Error('Thư viện đọc Excel chưa sẵn sàng. Vui lòng kiểm tra kết nối mạng.');
+    throw new Error(ui('Thư viện đọc Excel chưa sẵn sàng. Vui lòng kiểm tra kết nối mạng.'));
   }
   const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
   const firstSheetName = workbook.SheetNames[0];
@@ -393,7 +393,7 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
   const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
   if (!rows || rows.length < 2) {
-    throw new Error('Tệp Excel trống hoặc không đủ dữ liệu.');
+    throw new Error(ui('Tệp Excel trống hoặc không đủ dữ liệu.'));
   }
 
   // Tìm dòng tiêu đề (header row) trong 10 dòng đầu tiên
@@ -430,7 +430,7 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
   const colPred = findCol(['tiền nhiệm', 'công việc trước', 'predecessor']);
 
   if (colName === -1) {
-    throw new Error('Không nhận diện được cột "Tên công việc / Hạng mục" trong file Excel.');
+    throw new Error(ui('Không nhận diện được cột "Tên công việc / Hạng mục" trong file Excel.'));
   }
 
   const rawTasks = [];
@@ -492,7 +492,7 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
   }
 
   if (rawTasks.length === 0) {
-    throw new Error('Không trích xuất được công việc nào từ tệp Excel.');
+    throw new Error(ui('Không trích xuất được công việc nào từ tệp Excel.'));
   }
 
   const structuredTasks = buildHierarchyFromOutline(rawTasks);
@@ -672,7 +672,7 @@ function updateFilterCounts() {
 
   const delayedBadge = document.getElementById('delayedCountBadge');
   if (delayed > 0) {
-    delayedBadge.textContent = `${delayed} trễ hạn`;
+    delayedBadge.textContent = uiTemplate`${delayed} trễ hạn`;
     delayedBadge.classList.remove('hidden');
   } else {
     delayedBadge.classList.add('hidden');
@@ -686,11 +686,11 @@ function renderProjectHeader() {
   document.getElementById('projectTitle').textContent = project.name;
   document.getElementById('projectMeta').textContent = project.drive
     ? `${project.fileName} • Sửa trên Drive ${formatDateFull(project.updatedAt)}`
-    : `${project.sourceType} • ${formatDateFull(project.updatedAt)}`;
+    : `${ui(project.sourceType)} • ${formatDateFull(project.updatedAt)}`;
   const criticalChip = document.querySelector('[data-filter=critical]');
   criticalChip.disabled = project.sourceType.startsWith('MS Project MPP');
   criticalChip.classList.toggle('opacity-50', criticalChip.disabled);
-  criticalChip.title = criticalChip.disabled ? 'Mở bản Microsoft Project XML để xem đường găng' : '';
+  criticalChip.title = criticalChip.disabled ? ui('Mở bản Microsoft Project XML để xem đường găng') : '';
 
   const tasks = project.tasks;
   document.getElementById('totalTaskCount').textContent = tasks.length;
@@ -831,17 +831,17 @@ function renderWBSList(tasks) {
               </span>
               ${
                 task.critical
-                  ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 text-[10px] font-extrabold uppercase">Găng</span>`
+                  ? uiTemplate`<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 text-[10px] font-extrabold uppercase">Găng</span>`
                   : ''
               }
               ${
                 delayed
-                  ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-extrabold uppercase">Trễ hạn</span>`
+                  ? uiTemplate`<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-extrabold uppercase">Trễ hạn</span>`
                   : ''
               }
               ${
                 task.notes
-                  ? `<span class="text-slate-400 dark:text-slate-500" title="Có ghi chú">
+                  ? uiTemplate`<span class="text-slate-400 dark:text-slate-500" title="Có ghi chú">
                        <svg class="w-3.5 h-3.5 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                          <path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h6m-6 4h8M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z"/>
                        </svg>
@@ -903,7 +903,7 @@ function openTaskDetail(uid) {
   document.getElementById('detailProgressBar').style.width = `${task.percentComplete}%`;
   document.getElementById('detailStart').textContent = formatDateFull(task.start);
   document.getElementById('detailFinish').textContent = formatDateFull(task.finish);
-  document.getElementById('detailDuration').textContent = task.duration == null ? 'Chưa xác định' : `${task.duration} ngày`;
+  document.getElementById('detailDuration').textContent = task.duration == null ? ui('Chưa xác định') : uiTemplate`${task.duration} ngày`;
   document.getElementById('detailIds').textContent = `ID #${task.id} (UID: ${task.uid})`;
 
   document.getElementById('detailCriticalBadge').classList.toggle('hidden', !task.critical);
@@ -913,13 +913,13 @@ function openTaskDetail(uid) {
   // Hiển thị công việc tiền nhiệm (Predecessors)
   const assigned = new Set((project.assignments || []).filter((entry) => entry.taskUid === uid).map((entry) => entry.resourceUid));
   const resourceNames = (project.resources || []).filter((resource) => assigned.has(resource.uid)).map((resource) => resource.name);
-  document.getElementById('detailResources').textContent = resourceNames.join(', ') || 'Không có phân công đọc được từ tệp.';
+  document.getElementById('detailResources').textContent = resourceNames.join(', ') || ui('Không có phân công đọc được từ tệp.');
   const predContainer = document.getElementById('detailPredecessors');
   if (task.predecessors && task.predecessors.length > 0) {
     predContainer.innerHTML = task.predecessors
       .map((p) => {
         const refTask = project.tasks.find((item) => item.uid === p.uid || item.id === p.uid || item.wbs === p.uid);
-        const refLabel = refTask ? `[${refTask.wbs}] ${refTask.name}` : `Mã công việc #${p.uid}`;
+        const refLabel = refTask ? `[${refTask.wbs}] ${refTask.name}` : uiTemplate`Mã công việc #${p.uid}`;
         const lagText = p.lagLabel ? ` ${p.lagLabel}` : p.lagDays ? (p.lagDays > 0 ? ` +${p.lagDays}d` : ` ${p.lagDays}d`) : '';
         return `
           <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -932,12 +932,12 @@ function openTaskDetail(uid) {
       })
       .join('');
   } else {
-    predContainer.innerHTML = `<p class="text-slate-400 italic">Không có ràng buộc công việc trước</p>`;
+    predContainer.innerHTML = uiTemplate`<p class="text-slate-400 italic">Không có ràng buộc công việc trước</p>`;
   }
 
   // Hiển thị ghi chú
   const notesEl = document.getElementById('detailNotes');
-  notesEl.textContent = task.notes || (project.sourceType.startsWith('MS Project MPP') ? 'Mở bản Microsoft Project XML để xem ghi chú.' : 'Không có ghi chú kỹ thuật cho hạng mục này.');
+  notesEl.textContent = task.notes || (project.sourceType.startsWith('MS Project MPP') ? ui('Mở bản Microsoft Project XML để xem ghi chú.') : ui('Không có ghi chú kỹ thuật cho hạng mục này.'));
 
   document.dispatchEvent(new Event('siteplan:detail'));
 
@@ -987,7 +987,7 @@ async function refreshRecentProjectsUI() {
   // Cập nhật danh sách trong Modal Lịch sử
   const historyList = document.getElementById('historyList');
   if (projects.length === 0) {
-    historyList.innerHTML = `<div class="py-10 text-center text-xs text-slate-400">Chưa có dự án nào được lưu trên thiết bị này.</div>`;
+    historyList.innerHTML = uiTemplate`<div class="py-10 text-center text-xs text-slate-400">Chưa có dự án nào được lưu trên thiết bị này.</div>`;
   } else {
     historyList.innerHTML = projects.map((p) => renderHistoryCardHTML(p)).join('');
   }
@@ -995,17 +995,17 @@ async function refreshRecentProjectsUI() {
 
 function renderHistoryCardHTML(p) {
   const isCurrent = AppState.currentProject && AppState.currentProject.id === p.id;
-  return `
+  return uiTemplate`
     <div class="p-3 rounded-2xl border ${
       isCurrent ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50'
     } flex items-center justify-between gap-2">
       <div data-load-proj-id="${escapeHTML(p.id)}" class="min-w-0 flex-1 cursor-pointer">
         <div class="flex items-center gap-1.5">
           <span class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHTML(p.name)}</span>
-          ${isCurrent ? `<span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold shrink-0">Đang xem</span>` : ''}
+          ${isCurrent ? uiTemplate`<span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold shrink-0">Đang xem</span>` : ''}
         </div>
         <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-          ${escapeHTML(p.sourceType)} • ${p.tasks?.length || 0} đầu việc • Mở lúc ${formatDateShort(p.lastOpened)}
+          ${escapeHTML(ui(p.sourceType))} • ${p.tasks?.length || 0} đầu việc • Mở lúc ${formatDateShort(p.lastOpened)}
         </div>
       </div>
       <button type="button" data-delete-proj-id="${escapeHTML(p.id)}" title="Xóa khỏi bộ nhớ máy"
@@ -1056,7 +1056,7 @@ async function loadProjectIntoApp(project, saveToDB = true) {
   AppState.searchQuery = '';
   document.getElementById('searchInput').value = '';
   document.getElementById('clearSearchBtn').classList.add('hidden');
-  document.getElementById('toggleExpandAllBtn').textContent = 'Thu gọn';
+  document.getElementById('toggleExpandAllBtn').textContent = ui('Thu gọn');
 
   if (saveToDB) {
     await ProjectDB.saveProject(project);
@@ -1070,7 +1070,7 @@ function parseMpp(buffer, signal) {
     signal?.throwIfAborted();
     const worker = new Worker('/assets/mpp-worker.js', { type: 'module' });
     const abort = () => finish(reject, signal.reason);
-    const timeout = setTimeout(() => finish(reject, new Error('Đọc MPP quá thời gian. Hãy thử mở bản Microsoft Project XML.')), 20000);
+    const timeout = setTimeout(() => finish(reject, new Error(ui('Đọc MPP quá thời gian. Hãy thử mở bản Microsoft Project XML.'))), 20000);
     function finish(callback, result) {
       clearTimeout(timeout);
       signal?.removeEventListener('abort', abort);
@@ -1089,19 +1089,19 @@ function parseMpp(buffer, signal) {
         return;
       }
       const errors = {
-        password: 'Tệp MPP có mật khẩu mở. Hãy xuất bản XML từ Microsoft Project để đọc trong ứng dụng.',
-        'unsupported-version': 'Tệp MPP đời cũ. Hãy lưu lại bằng Project 2010 trở lên hoặc xuất XML.',
-        'unsupported-structure': 'Chưa hỗ trợ cấu trúc MPP này. Hãy xuất XML từ Microsoft Project.'
+        password: ui('Tệp MPP có mật khẩu mở. Hãy xuất bản XML từ Microsoft Project để đọc trong ứng dụng.'),
+        'unsupported-version': ui('Tệp MPP đời cũ. Hãy lưu lại bằng Project 2010 trở lên hoặc xuất XML.'),
+        'unsupported-structure': ui('Chưa hỗ trợ cấu trúc MPP này. Hãy xuất XML từ Microsoft Project.')
       };
-      finish(reject, new Error(errors[data.error] || 'Không đọc được công việc từ tệp MPP. Hãy kiểm tra tệp hoặc xuất bản XML.'));
+      finish(reject, new Error(errors[data.error] || ui('Không đọc được công việc từ tệp MPP. Hãy kiểm tra tệp hoặc xuất bản XML.')));
     };
-    worker.onerror = () => finish(reject, new Error('Không tải được bộ đọc MPP. Hãy tải lại ứng dụng hoặc dùng tệp XML.'));
+    worker.onerror = () => finish(reject, new Error(ui('Không tải được bộ đọc MPP. Hãy tải lại ứng dụng hoặc dùng tệp XML.')));
     worker.postMessage({ buffer }, [buffer]);
   });
 }
 
 async function readSchedule(file, signal) {
-  if (file.size > MAX_SCHEDULE_BYTES) throw new Error('Tệp vượt quá giới hạn 30 MB.');
+  if (file.size > MAX_SCHEDULE_BYTES) throw new Error(ui('Tệp vượt quá giới hạn 30 MB.'));
   const name = file.name.toLowerCase();
   if (name.endsWith('.mpp')) {
     return {
@@ -1122,7 +1122,7 @@ async function readSchedule(file, signal) {
     return parseMSProjectXML(new TextDecoder(encoding).decode(bytes), file.name);
   }
   if (/\.(xlsx?|csv)$/.test(name)) return parseExcelWorkbook(await file.arrayBuffer(), file.name);
-  throw new Error('Định dạng chưa hỗ trợ. Chọn tệp MPP, XML, XLSX, XLS hoặc CSV.');
+  throw new Error(ui('Định dạng chưa hỗ trợ. Chọn tệp MPP, XML, XLSX, XLS hoặc CSV.'));
 }
 
 function clearDriveProject() {
@@ -1135,13 +1135,13 @@ function clearDriveProject() {
   for (const id of ['projectSummaryBar', 'filterSection', 'tabBar', 'listViewSection', 'ganttViewSection', 'todaySection', 'resourcesSection', 'planSection']) {
     document.getElementById(id).classList.add('hidden');
   }
-  for (const id of ['ganttCanvas', 'detailName', 'detailNotes', 'detailPredecessors', 'detailResources']) {
+  for (const id of ['ganttTableContent', 'ganttTimelineContent', 'detailName', 'detailNotes', 'detailPredecessors', 'detailResources']) {
     document.getElementById(id).replaceChildren();
   }
   document.getElementById('taskListContainer').replaceChildren();
   document.getElementById('taskDetailModal').classList.add('hidden');
-  document.getElementById('projectTitle').textContent = 'Chưa mở dự án';
-  document.getElementById('projectMeta').textContent = 'Microsoft Project và Excel';
+  document.getElementById('projectTitle').textContent = ui('Chưa mở dự án');
+  document.getElementById('projectMeta').textContent = ui('Microsoft Project và Excel');
   document.getElementById('emptyState').classList.remove('hidden');
   refreshRecentProjectsUI();
 }
@@ -1151,9 +1151,9 @@ async function handleFileSelection(file) {
   try {
     const project = await readSchedule(file);
     await loadProjectIntoApp(project);
-    showToast('Đã mở ' + project.tasks.length + ' đầu việc', 'success');
+    showToast(ui('Đã mở ') + project.tasks.length + ui(' đầu việc'), 'success');
   } catch (error) {
-    showToast(error.message || 'Không thể đọc tệp tiến độ.', 'error');
+    showToast(error.message || ui('Không thể đọc tệp tiến độ.'), 'error');
   }
 }
 
@@ -1192,7 +1192,7 @@ function bindEvents() {
     const sample = createSampleIndustrialProject();
     await loadProjectIntoApp(sample, true);
     closeHistoryModal();
-    showToast('Đã mở dự án mẫu: Nhà xưởng công nghiệp', 'success');
+    showToast(ui('Đã mở dự án mẫu: Nhà xưởng công nghiệp'), 'success');
   };
   document.getElementById('loadSampleBtn').addEventListener('click', handleLoadSample);
   document.getElementById('historyLoadSampleBtn').addEventListener('click', handleLoadSample);
@@ -1217,7 +1217,7 @@ function bindEvents() {
       if (proj) {
         await loadProjectIntoApp(proj, true);
         closeHistoryModal();
-        showToast(`Đã mở lại: ${proj.name}`, 'info');
+        showToast(uiTemplate`Đã mở lại: ${proj.name}`, 'info');
       }
       return;
     }
@@ -1228,7 +1228,7 @@ function bindEvents() {
       const id = delEl.dataset.deleteProjId;
       await ProjectDB.deleteProject(id);
       await refreshRecentProjectsUI();
-      showToast('Đã xóa dự án khỏi bộ nhớ máy', 'info');
+      showToast(ui('Đã xóa dự án khỏi bộ nhớ máy'), 'info');
       return;
     }
   });
@@ -1259,9 +1259,9 @@ function bindEvents() {
       AppState.currentProject.tasks.forEach((t) => {
         if (t.hasChildren) AppState.collapsedIds.add(t.uid);
       });
-      e.target.textContent = 'Mở rộng';
+      e.target.textContent = ui('Mở rộng');
     } else {
-      e.target.textContent = 'Thu gọn';
+      e.target.textContent = ui('Thu gọn');
     }
     renderAll();
   });
@@ -1279,12 +1279,6 @@ function bindEvents() {
   document.querySelectorAll('.gantt-zoom-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       AppState.ganttZoom = btn.dataset.zoom;
-      document.querySelectorAll('.gantt-zoom-btn').forEach((b) => {
-        const isSel = b === btn;
-        b.className = isSel
-          ? 'gantt-zoom-btn active px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm transition'
-          : 'gantt-zoom-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition';
-      });
       renderAll();
     });
   });
@@ -1312,7 +1306,7 @@ function bindEvents() {
 
   // Tương tác chạm trên Biểu đồ Gantt để xem chi tiết
   document.getElementById('ganttCanvas').addEventListener('click', (e) => {
-    const row = e.target.closest('.gantt-row');
+    const row = e.target.closest('.gantt-row, .gantt-time-row');
     if (!row || row.hasAttribute('data-project-row')) return;
     const uid = row.dataset.uid;
     if (e.target.closest('[data-chart-toggle]')) {
@@ -1320,6 +1314,10 @@ function bindEvents() {
       else AppState.collapsedIds.add(uid);
       renderAll();
     } else {
+      AppState.chartFocus = uid;
+      for (const entry of document.querySelectorAll('#ganttCanvas [data-selected]')) {
+        entry.dataset.selected = String(entry.dataset.uid === uid);
+      }
       openTaskDetail(uid);
     }
   });

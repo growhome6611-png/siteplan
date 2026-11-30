@@ -71,33 +71,50 @@
 }
 .field-task-name { text-align: left; padding: .2rem 0; overflow-wrap: anywhere; }
 .field-task small { display: block; margin-top: .18rem; }
-.gantt-wrapper {
-  position: relative;
-  overflow: auto;
-  max-height: min(67dvh, 700px);
+/* One horizontal scroller in each pane, with matching row heights. */
+.gantt-toolbar {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .35rem .65rem;
+  background: var(--field-panel);
+  border-bottom: 1px solid var(--field-line);
+  color: var(--field-text);
+}
+.gantt-toolbar-title { min-width: 0; flex: 1; line-height: 1.2; }
+.gantt-toolbar-title strong { display: block; font-size: .88rem; }
+.gantt-toolbar-title span { display: block; font-size: .7rem; color: var(--field-muted, #64748b); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html.dark .gantt-toolbar-title span { color: #a9b8cc; }
+.gantt-toolbar-actions { display: flex; gap: .35rem; flex-wrap: wrap; }
+.gantt-toolbar-actions button { white-space: nowrap; }
+.gantt-workspace {
+  --gantt-table-width: 48%;
+  display: grid;
+  grid-template-columns: var(--gantt-table-width) 18px minmax(0, 1fr);
+  height: min(64dvh, 700px);
+  min-height: 13rem;
+  background: var(--field-paper);
+}
+.gantt-workspace > [hidden] { display: none; }
+#chartEmpty { grid-column: 1 / -1; }
+.gantt-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: scroll;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .gantt-board {
-  --row-h: 38px;
-  --gantt-columns: 2.5rem minmax(0, 1fr) 4rem 4rem 4rem;
-  --gantt-left: 27.5rem;
+  --row-h: 36px;
   color: var(--field-text);
-  width: calc(var(--gantt-left) + var(--timeline-width));
-  font-size: .76rem;
+  width: max(100%, var(--chart-content-size, 0px));
+  font-size: .77rem;
 }
-.gantt-board[data-columns="compact"] {
-  --gantt-left: clamp(8rem, 35vw, 13rem);
-  --gantt-columns: minmax(0, 1fr);
-}
-.gantt-board[data-columns="compact"] .gantt-extra { display: none; }
-.gantt-board[data-columns="compact"] .gantt-tree-name { font-size: .73rem; }
-@media (max-width: 700px) {
-  .gantt-board[data-columns="full"] .gantt-cells { position: relative; }
-  .gantt-wrapper { max-height: 62dvh; }
-}
-.gantt-head, .gantt-row { display: flex; }
+.gantt-head, .gantt-row, .gantt-time-row { display: flex; }
 .gantt-head {
-  height: 50px;
+  height: 43px;
   position: sticky;
   top: 0;
   z-index: 5;
@@ -105,17 +122,58 @@
   box-shadow: 0 1px 0 var(--field-line);
   font-weight: 700;
 }
-.gantt-row { height: var(--row-h); }
+.gantt-row, .gantt-time-row { height: var(--row-h); }
 .gantt-cells {
-  position: sticky;
-  left: 0;
-  z-index: 3;
   background: var(--field-paper);
   display: grid;
-  width: var(--gantt-left);
-  flex: 0 0 var(--gantt-left);
+  width: 100%;
   grid-template-columns: var(--gantt-columns);
-  border-right: 2px solid var(--field-line);
+}
+#ganttDivider {
+  position: relative;
+  background: var(--field-panel);
+  border-inline: 1px solid var(--field-line);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -2px;
+}
+#ganttDivider span {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  width: 17px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  font-weight: 800;
+  color: var(--field-accent);
+  background: var(--field-accent-soft);
+  border-radius: 4px;
+  pointer-events: none;
+}
+#ganttDivider::after {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+.chart-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+  margin-top: .75rem;
+}
+.chart-options-grid fieldset { min-width: 0; border: 1px solid var(--field-line); border-radius: .65rem; padding: .55rem; }
+.chart-options-grid legend { padding-inline: .3rem; font-size: .83rem; font-weight: 750; }
+.chart-column-choices { display: grid; gap: .3rem; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: .78rem; }
+.chart-column-choices label { display: flex; align-items: center; gap: .3rem; }
+@media (max-width: 540px) {
+  .gantt-toolbar { flex-wrap: wrap; }
+  .gantt-toolbar-title { flex-basis: 100%; }
+  .gantt-toolbar-actions { flex: 1; }
+  .gantt-toolbar-actions button { flex: 1; padding-inline: .3rem; }
+  .chart-options-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .gantt-head .gantt-cells, .gantt-summary .gantt-cells { background: var(--field-panel); }
 .gantt-head .gantt-cells > span { flex-direction: column; justify-content: center; line-height: 1.2; gap: 2px; }
@@ -154,7 +212,8 @@
   color: var(--field-accent);
 }
 .gantt-summary { font-weight: 750; }
-.gantt-axis, .gantt-lane { position: relative; width: var(--timeline-width); }
+.gantt-axis, .gantt-lane { position: relative; width: 100%; }
+.gantt-time-row[data-selected="true"] { background: var(--field-accent-soft); }
 .gantt-month, .gantt-tick {
   position: absolute;
   overflow: hidden;
@@ -201,7 +260,7 @@
   pointer-events: none;
 }
 .gantt-mark.start { transform: translateX(-100%); }
-.gantt-overlay { position: absolute; inset-block-start: 0; inset-inline-start: var(--gantt-left); pointer-events: none; }
+.gantt-overlay { position: absolute; inset-block-start: 0; inset-inline-start: 0; pointer-events: none; }
 .gantt-grid { z-index: 0; }
 .gantt-grid line { stroke: var(--field-line); }
 .gantt-relations { z-index: 2; }
@@ -211,11 +270,9 @@
 .gantt-axis .gantt-now-label {
   position: absolute;
   z-index: 1;
-  top: 0;
-  padding: .15rem .25rem;
-  font-size: .65rem;
-  background: #a35208;
-  color: white;
+  inset-block: 50% 0;
+  border-left: 1.5px solid #c16a12;
+  pointer-events: none;
 }
 #reportContent table { width: 100%; border-collapse: collapse; font-size: .8rem; }
 #reportContent th, #reportContent td { text-align: left; border-bottom: 1px solid #cbd5e1; padding: .3rem; }
@@ -274,7 +331,7 @@
   background: var(--field-paper);
 }
 .chart-expanded #ganttViewSection > div { display: flex; flex-direction: column; height: 100%; border-radius: 0; }
-.chart-expanded .gantt-wrapper { max-height: none; flex: 1; }
+.chart-expanded .gantt-workspace { height: auto; min-height: 0; flex: 1; }
 
 .plan-periods { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; }
 .plan-periods button { white-space: normal; }
@@ -326,3 +383,6 @@
   .plan-print-table th, .plan-print-table td { border-color: #000; padding: 1.6mm 1.5mm; }
   .plan-table-scroll { overflow: visible; }
 }
+
+#siteplanLanguage { color: var(--field-text); max-width: 8.1rem; }
+html:not([lang="vi"]) .gantt-board .gantt-head [lang="zh-Hans"] { display: none; }

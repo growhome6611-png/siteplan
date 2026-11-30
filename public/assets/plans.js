@@ -1,12 +1,12 @@
 const projectCalendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
-const planDateLabel = new Intl.DateTimeFormat('vi-VN', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+const planDateLabel = new Intl.DateTimeFormat(siteplanLocale, { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 const planPeriods = {
-  active: 'Công việc đang tiến hành',
-  'this-week': 'Kế hoạch thi công tuần này',
-  'next-week': 'Kế hoạch thi công tuần sau',
-  'this-month': 'Kế hoạch thi công tháng này',
-  'next-month': 'Kế hoạch thi công tháng sau',
-  deadline: 'Kế hoạch thi công trước mốc'
+  active: ui('Công việc đang tiến hành'),
+  'this-week': ui('Kế hoạch thi công tuần này'),
+  'next-week': ui('Kế hoạch thi công tuần sau'),
+  'this-month': ui('Kế hoạch thi công tháng này'),
+  'next-month': ui('Kế hoạch thi công tháng sau'),
+  deadline: ui('Kế hoạch thi công trước mốc')
 };
 let planPeriod = 'this-week';
 let namedDeadline = '';
@@ -61,9 +61,9 @@ function collectPlanTasks(project, options) {
       }
       if (String(parent?.uid) !== options.area) continue;
     }
-    const status = progress === 100 ? 'Hoàn thành'
-      : finish !== null && finish < options.today ? 'Quá hạn'
-      : progress > 0 ? 'Đang tiến hành' : scheduledToday && options.period === 'active' ? 'Theo lịch hôm nay' : 'Chưa bắt đầu';
+    const status = progress === 100 ? ui('Hoàn thành')
+      : finish !== null && finish < options.today ? ui('Quá hạn')
+      : progress > 0 ? ui('Đang tiến hành') : scheduledToday && options.period === 'active' ? ui('Theo lịch hôm nay') : ui('Chưa bắt đầu');
     const carries = options.period === 'deadline' && finish >= options.deadline;
     rows.push({ task, start, finish, progress, group, status, carries });
   }
@@ -71,7 +71,7 @@ function collectPlanTasks(project, options) {
 }
 
 function planGroupLabel(group) {
-  return group ? [group.wbs, group.name].filter(Boolean).join(' · ') : 'Công việc chung';
+  return group ? [group.wbs, group.name].filter(Boolean).join(' · ') : ui('Công việc chung');
 }
 
 function buildPlan(project) {
@@ -79,7 +79,7 @@ function buildPlan(project) {
   const areaControl = fieldEl('planArea');
   if (areaControl.dataset.project !== String(project.id)) {
     const areas = project.tasks.filter(task => task.hasChildren || task.summary);
-    areaControl.replaceChildren(new Option('Tất cả hạng mục', ''), ...areas.map(task => new Option(planGroupLabel(task), String(task.uid))));
+    areaControl.replaceChildren(new Option(ui('Tất cả hạng mục'), ''), ...areas.map(task => new Option(planGroupLabel(task), String(task.uid))));
     areaControl.dataset.project = String(project.id);
   }
   const deadlineControl = fieldEl('planDeadline');
@@ -90,13 +90,13 @@ function buildPlan(project) {
   const hideDone = planPeriod !== 'active' && fieldEl('planHideDone').checked;
   const rows = collectPlanTasks(project, { today, period: planPeriod, deadline, range, finishBefore, hideDone, area: areaControl.value });
   const title = planPeriods[planPeriod] + (planPeriod === 'deadline' && namedDeadline ? ' · ' + namedDeadline : '');
-  const periodText = planPeriod === 'active' ? 'Tại ngày ' + planDate(today)
-    : range ? planDate(range.from) + ' – ' + planDate(range.to) : 'Chọn mốc sau ngày ' + planDate(today) + '.';
-  let rule = 'Gồm công việc có lịch thi công giao với kỳ đã chọn.';
-  if (planPeriod === 'active') rule = 'Gồm việc đã ghi nhận tiến độ dưới 100% và việc có lịch hôm nay dù chưa cập nhật %. Việc đang làm nhưng quá hạn vẫn được liệt kê.';
-  else if (planPeriod === 'deadline' && finishBefore) rule = 'Chỉ các công việc trong kỳ có ngày kết thúc trước mốc.';
-  else if (planPeriod === 'deadline') rule = 'Tính đến hết ngày trước mốc. Công việc kéo dài qua mốc được đánh dấu.';
-  if (hideDone) rule += ' Đã ẩn việc hoàn thành.';
+  const periodText = planPeriod === 'active' ? ui('Tại ngày ') + planDate(today)
+    : range ? planDate(range.from) + ' – ' + planDate(range.to) : ui('Chọn mốc sau ngày ') + planDate(today) + '.';
+  let rule = ui('Gồm công việc có lịch thi công giao với kỳ đã chọn.');
+  if (planPeriod === 'active') rule = ui('Gồm việc đã ghi nhận tiến độ dưới 100% và việc có lịch hôm nay dù chưa cập nhật %. Việc đang làm nhưng quá hạn vẫn được liệt kê.');
+  else if (planPeriod === 'deadline' && finishBefore) rule = ui('Chỉ các công việc trong kỳ có ngày kết thúc trước mốc.');
+  else if (planPeriod === 'deadline') rule = ui('Tính đến hết ngày trước mốc. Công việc kéo dài qua mốc được đánh dấu.');
+  if (hideDone) rule += ui(' Đã ẩn việc hoàn thành.');
   return { today, title, periodText, rule, rows, area: areaControl.selectedOptions[0]?.textContent || '' };
 }
 
@@ -108,7 +108,7 @@ function renderPlan(project) {
   const { rows } = plan;
   fieldEl('planCurrentTitle').textContent = plan.title;
   fieldEl('planLunarNewYear').disabled = scheduleDay('2027-02-06') <= plan.today;
-  fieldEl('planSummary').textContent = plan.periodText + ' · ' + rows.length + ' công việc';
+  fieldEl('planSummary').textContent = plan.periodText + ' · ' + rows.length + ui(' công việc');
   fieldEl('planRule').textContent = plan.rule;
   fieldEl('planPrintOpen').disabled = deadlineMode && !planRange(planPeriod, plan.today, scheduleDay(fieldEl('planDeadline').value));
   fieldEl('planRows').innerHTML = rows.length ? '<ul class="plan-task-list">' + rows.map(row => {
@@ -118,9 +118,9 @@ function renderPlan(project) {
         <strong>${escapeHTML(task.name)}</strong>
         <small>${escapeHTML(task.wbs || '—')} · ${planDate(row.start)} – ${planDate(row.finish)}</small>
       </button>
-      <span class="plan-task-status"><strong>${row.progress}%</strong><small>${row.carries ? 'Qua mốc' : row.status}</small></span>
+      <span class="plan-task-status"><strong>${row.progress}%</strong><small>${row.carries ? ui('Qua mốc') : row.status}</small></span>
     </li>`;
-  }).join('') + '</ul>' : '<p class="text-sm">Không có công việc phù hợp.</p>';
+  }).join('') + '</ul>' : uiMarkup('<p class="text-sm">Không có công việc phù hợp.</p>');
 }
 
 function printPlanMarkup(project, plan) {
@@ -128,9 +128,9 @@ function printPlanMarkup(project, plan) {
     <td>${index + 1}</td><td>${escapeHTML(row.task.wbs || '—')}</td>
     <td class="plan-print-name"><strong>${escapeHTML(row.task.name)}</strong>${row.group ? '<small>' + escapeHTML(planGroupLabel(row.group)) + '</small>' : ''}</td>
     <td>${planDate(row.start)}</td><td>${planDate(row.finish)}</td><td>${row.progress}%</td>
-    <td>${row.status}${row.carries ? '<small>Qua mốc</small>' : ''}</td>
-  </tr>`).join('') || '<tr><td colspan="7">Không có công việc phù hợp.</td></tr>';
-  return `<h2 id="planPrintTitle">${escapeHTML(plan.title)}</h2>
+    <td>${row.status}${row.carries ? uiMarkup('<small>Qua mốc</small>') : ''}</td>
+  </tr>`).join('') || uiMarkup('<tr><td colspan="7">Không có công việc phù hợp.</td></tr>');
+  return uiTemplate`<h2 id="planPrintTitle">${escapeHTML(plan.title)}</h2>
     <p class="plan-project-name">${escapeHTML(project.name)}</p>
     <dl class="plan-print-meta">
       <div><dt>Kỳ báo cáo</dt><dd>${escapeHTML(plan.periodText)}</dd></div>
@@ -167,12 +167,12 @@ fieldEl('planDeadline').addEventListener('change', () => {
 fieldEl('planNewYear').addEventListener('click', () => {
   const year = new Date(constructionToday() * DAY_MS).getUTCFullYear() + 1;
   fieldEl('planDeadline').value = year + '-01-01';
-  namedDeadline = 'Tết Dương lịch ' + year;
+  namedDeadline = ui('Tết Dương lịch ') + year;
   renderSelectedPlan();
 });
 fieldEl('planLunarNewYear').addEventListener('click', () => {
   fieldEl('planDeadline').value = '2027-02-06';
-  namedDeadline = 'Tết Âm lịch 2027';
+  namedDeadline = ui('Tết Âm lịch 2027');
   renderSelectedPlan();
 });
 fieldEl('planRows').addEventListener('click', (event) => {

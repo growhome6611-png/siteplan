@@ -61,7 +61,7 @@
   function readFolder(value) {
     const input = value.trim();
     if (idPattern.test(input)) return { id: input, key: '' };
-    if (!input) throw new Error('Dán đường dẫn thư mục Google Drive trước khi mở.');
+    if (!input) throw new Error(ui('Dán đường dẫn thư mục Google Drive trước khi mở.'));
     try {
       const url = new URL(input);
       const id = url.pathname.match(/\/folders\/([^/]+)/)?.[1]
@@ -71,7 +71,7 @@
         return { id, key };
       }
     } catch {}
-    throw new Error('Link thư mục không hợp lệ. Hãy sao chép link thư mục từ Google Drive.');
+    throw new Error(ui('Link thư mục không hợp lệ. Hãy sao chép link thư mục từ Google Drive.'));
   }
 
   function message(text) {
@@ -82,17 +82,17 @@
     const connected = Boolean(apiSession);
     el('driveConnect').classList.toggle('hidden', connected);
     el('driveConnect').disabled = !googleClientId || sessionMode === 'checking' || signingOut;
-    el('driveConnect').textContent = sessionMode === 'checking' ? 'Đang kiểm tra phiên…'
-      : sessionMode === 'retry' ? 'Thử lại kết nối Google' : 'Đăng nhập Google';
+    el('driveConnect').textContent = sessionMode === 'checking' ? ui('Đang kiểm tra phiên…')
+      : sessionMode === 'retry' ? ui('Thử lại kết nối Google') : ui('Đăng nhập Google');
     el('driveDisconnect').disabled = signingOut;
     el('googleSessionBadge').textContent = connected
-      ? 'Google · ' + (apiSession.user?.emailAddress || 'Đã đăng nhập')
-      : sessionMode === 'checking' ? 'Google · Đang kiểm tra phiên' : 'Google · Chưa đăng nhập';
+      ? 'Google · ' + (apiSession.user?.emailAddress || ui('Đã đăng nhập'))
+      : sessionMode === 'checking' ? ui('Google · Đang kiểm tra phiên') : ui('Google · Chưa đăng nhập');
     el('googleSessionDetail').textContent = sessionMode === 'persistent'
-      ? 'Phiên xem được khôi phục khi mở lại app trên thiết bị này.'
+      ? ui('Phiên xem được khôi phục khi mở lại app trên thiết bị này.')
       : sessionMode === 'temporary'
-        ? 'Phiên tạm thời. Quản trị viên cần bật phiên lưu trên địa chỉ chính để giữ đăng nhập.'
-        : sessionMode === 'retry' ? 'Chưa kết nối được dịch vụ phiên Google.' : '';
+        ? ui('Phiên tạm thời. Quản trị viên cần bật phiên lưu trên địa chỉ chính để giữ đăng nhập.')
+        : sessionMode === 'retry' ? ui('Chưa kết nối được dịch vụ phiên Google.') : '';
     const productionLink = el('googleProductionLink');
     productionLink.classList.toggle('hidden', !productionOrigin);
     if (productionOrigin) productionLink.href = productionOrigin + location.pathname + location.search;
@@ -120,7 +120,7 @@
     folderName = '';
     fileList.replaceChildren();
     dialog.removeAttribute('aria-busy');
-    el('driveAccount').textContent = 'Đăng nhập Gmail đã được cấp quyền xem.';
+    el('driveAccount').textContent = ui('Đăng nhập Gmail đã được cấp quyền xem.');
     clearDriveProject();
     updateControls();
   }
@@ -129,9 +129,9 @@
     if (error.name === 'AbortError') return;
     if (error.status === 401) {
       disconnect();
-      message('Phiên Google đã hết hạn. Hãy đăng nhập lại.');
+      message(ui('Phiên Google đã hết hạn. Hãy đăng nhập lại.'));
     } else {
-      message(error.message || 'Không thể kết nối Google Drive.');
+      message(error.message || ui('Không thể kết nối Google Drive.'));
     }
   }
 
@@ -145,7 +145,7 @@
         script.onerror = () => {
           script.remove();
           identityScript = null;
-          reject(new Error('Chưa tải được dịch vụ đăng nhập Google. Kiểm tra mạng rồi thử lại.'));
+          reject(new Error(ui('Chưa tải được dịch vụ đăng nhập Google. Kiểm tra mạng rồi thử lại.')));
         };
         document.head.append(script);
       });
@@ -165,8 +165,8 @@
     }
     const oauth = window.google?.accounts?.oauth2;
     if (!oauth) {
-      message('Đang tải đăng nhập Google. Bấm lại sau khi cửa sổ sẵn sàng.');
-      loadIdentity().then(() => message('Bấm Đăng nhập Google để chọn tài khoản.')).catch(handleError);
+      message(ui('Đang tải đăng nhập Google. Bấm lại sau khi cửa sổ sẵn sàng.'));
+      loadIdentity().then(() => message(ui('Bấm Đăng nhập Google để chọn tài khoản.'))).catch(handleError);
       return;
     }
     try {
@@ -178,16 +178,16 @@
         error_callback: (error) => {
           pendingCredential = false;
           message(error.type === 'popup_failed_to_open'
-            ? 'Trình duyệt đã chặn cửa sổ Google. Cho phép cửa sổ bật lên rồi thử lại.'
-            : 'Đăng nhập Google chưa hoàn tất. Bấm để thử lại.');
+            ? ui('Trình duyệt đã chặn cửa sổ Google. Cho phép cửa sổ bật lên rồi thử lại.')
+            : ui('Đăng nhập Google chưa hoàn tất. Bấm để thử lại.'));
         }
       });
       pendingCredential = true;
-      message('Chọn tài khoản Google trong cửa sổ đăng nhập.');
+      message(ui('Chọn tài khoản Google trong cửa sổ đăng nhập.'));
       client.requestAccessToken({ prompt: 'select_account' });
     } catch {
       pendingCredential = false;
-      message('Không khởi tạo được đăng nhập Google. Kiểm tra cấu hình OAuth của địa chỉ ứng dụng.');
+      message(ui('Không khởi tạo được đăng nhập Google. Kiểm tra cấu hình OAuth của địa chỉ ứng dụng.'));
     }
   }
 
@@ -217,7 +217,7 @@
           try {
             if (apiSession !== session) return;
             if (!response.access_token || !String(response.scope || '').split(/\s+/).includes(writeScope)) {
-              throw new Error('Google chưa cấp quyền ghi Drive.');
+              throw new Error(ui('Google chưa cấp quyền ghi Drive.'));
             }
             const userInfo = await (await driveFetch('about', { fields: 'user(emailAddress,permissionId)' },
               [], undefined, { token: response.access_token })).json();
@@ -225,12 +225,12 @@
             if (apiSession !== session || project !== AppState.currentProject) return;
             const field = session.user.permissionId ? 'permissionId' : 'emailAddress';
             if (!user?.[field] || user[field] !== session.user[field]) {
-              throw new Error('Hãy chọn đúng tài khoản Google đang dùng để xem.');
+              throw new Error(ui('Hãy chọn đúng tài khoản Google đang dùng để xem.'));
             }
             editorSession = { token: response.access_token };
             editorTimer = setTimeout(stopEditing, Math.max(1, (Number(response.expires_in) || 3600) - 30) * 1000);
             document.dispatchEvent(new Event('siteplan:editor'));
-            showToast('Đã bật cập nhật trên thiết bị này.', 'success');
+            showToast(ui('Đã bật cập nhật trên thiết bị này.'), 'success');
           } catch (error) {
             if (apiSession === session) showToast(error.message, 'error');
           } finally {
@@ -239,13 +239,13 @@
         },
         error_callback: () => {
           requestingWriter = false;
-          showToast('Chưa bật được cập nhật. Kiểm tra cửa sổ đăng nhập Google.', 'error');
+          showToast(ui('Chưa bật được cập nhật. Kiểm tra cửa sổ đăng nhập Google.'), 'error');
         }
       });
       tokenClient.requestAccessToken({ prompt: '' });
     } catch {
       requestingWriter = false;
-      showToast('Chưa mở được cửa sổ cấp quyền Google.', 'error');
+      showToast(ui('Chưa mở được cửa sổ cấp quyền Google.'), 'error');
     }
   }
 
@@ -253,22 +253,22 @@
     pendingCredential = false;
     if (!response.access_token || !String(response.scope ?? '').split(/\s+/).includes(scope)) {
       const errors = {
-        origin_mismatch: 'Google chưa cho phép địa chỉ ' + location.origin + '. Thêm địa chỉ này vào Authorized JavaScript origins.',
-        invalid_client: 'Google không nhận OAuth Client ID. Kiểm tra cấu hình Web application.',
-        access_denied: 'Google từ chối cấp quyền. Kiểm tra Test users và xác nhận quyền đọc Drive.'
+        origin_mismatch: ui('Google chưa cho phép địa chỉ ') + location.origin + ui('. Thêm địa chỉ này vào Authorized JavaScript origins.'),
+        invalid_client: ui('Google không nhận OAuth Client ID. Kiểm tra cấu hình Web application.'),
+        access_denied: ui('Google từ chối cấp quyền. Kiểm tra Test users và xác nhận quyền đọc Drive.')
       };
-      message(errors[response.error] || 'Google chưa cấp quyền đọc Drive. Đăng nhập lại và chọn quyền xem tệp Drive.');
+      message(errors[response.error] || ui('Google chưa cấp quyền đọc Drive. Đăng nhập lại và chọn quyền xem tệp Drive.'));
       return;
     }
     const session = apiSession = { token: response.access_token };
     scheduleExpiry(response.expires_in);
-    el('driveAccount').textContent = 'Đã kết nối Google Drive';
+    el('driveAccount').textContent = ui('Đã kết nối Google Drive');
     updateControls();
     try {
       const info = await (await driveFetch('about', { fields: 'user(emailAddress,displayName,permissionId)' })).json();
       if (apiSession !== session) return;
       session.user = info.user;
-      el('driveAccount').textContent = info.user?.emailAddress || info.user?.displayName || 'Đã kết nối Google Drive';
+      el('driveAccount').textContent = info.user?.emailAddress || info.user?.displayName || ui('Đã kết nối Google Drive');
       updateControls();
       document.dispatchEvent(new Event('siteplan:editor'));
     } catch (error) {
@@ -278,7 +278,7 @@
     if (apiSession === session && folderInput.value.trim()) {
       await openRoot(launchLatest);
     } else if (apiSession === session) {
-      message('Dán link thư mục tiến độ đã được chia sẻ cho tài khoản này.');
+      message(ui('Dán link thư mục tiến độ đã được chia sẻ cho tài khoản này.'));
     }
   }
 
@@ -289,7 +289,7 @@
         restoreGoogleSession();
       } else {
         disconnect();
-        message('Phiên Google tạm thời đã hết hạn. Hãy đăng nhập lại.');
+        message(ui('Phiên Google tạm thời đã hết hạn. Hãy đăng nhập lại.'));
       }
     }, Math.max(2, (Number(seconds) || 3600) - 45) * 1000);
   }
@@ -318,7 +318,7 @@
         sessionMode = 'persistent';
         if (!result.connected) {
           if (apiSession) disconnect();
-          if (result.code === 'expired') message('Google đã kết thúc phiên. Hãy đăng nhập lại.');
+          if (result.code === 'expired') message(ui('Google đã kết thúc phiên. Hãy đăng nhập lại.'));
           return;
         }
         if (apiSession) {
@@ -330,7 +330,7 @@
         loadIdentity().catch(() => {});
       } catch {
         sessionMode = 'retry';
-        message('Chưa kiểm tra được phiên Google. Hãy thử lại khi có mạng.');
+        message(ui('Chưa kiểm tra được phiên Google. Hãy thử lại khi có mạng.'));
         if (apiSession) {
           clearTimeout(expiryTimer);
           expiryTimer = setTimeout(restoreGoogleSession, 30000);
@@ -345,7 +345,7 @@
 
   async function driveFetch(path, params, refs = [], signal, options = {}) {
     const token = options.token || apiSession?.token;
-    if (!token) throw new Error('Hãy đăng nhập Google để mở thư mục.');
+    if (!token) throw new Error(ui('Hãy đăng nhập Google để mở thư mục.'));
     const headers = { Authorization: 'Bearer ' + token };
     if (options.body) headers['Content-Type'] = 'application/json';
     const keys = refs.filter(({ id, key }) => idPattern.test(id || '') && idPattern.test(key || ''));
@@ -361,13 +361,13 @@
     const body = await response.json().catch(() => ({}));
     const reason = body.error?.errors?.[0]?.reason;
     const byStatus = {
-      403: 'Google Drive không cho phép thao tác. Hãy kiểm tra quyền xem và tải xuống của tài khoản này.',
-      404: 'Không tìm thấy mục này. Hãy kiểm tra link và quyền chia sẻ cho đúng Gmail.',
-      429: 'Google Drive đang giới hạn yêu cầu. Hãy thử lại sau.'
+      403: ui('Google Drive không cho phép thao tác. Hãy kiểm tra quyền xem và tải xuống của tài khoản này.'),
+      404: ui('Không tìm thấy mục này. Hãy kiểm tra link và quyền chia sẻ cho đúng Gmail.'),
+      429: ui('Google Drive đang giới hạn yêu cầu. Hãy thử lại sau.')
     };
     const error = new Error(reason === 'accessNotConfigured' || body.error?.status === 'SERVICE_DISABLED'
-      ? 'Google Drive API chưa được bật trong dự án Google Cloud.'
-      : byStatus[response.status] || 'Google Drive trả về lỗi ' + response.status + '.');
+      ? ui('Google Drive API chưa được bật trong dự án Google Cloud.')
+      : byStatus[response.status] || ui('Google Drive trả về lỗi ') + response.status + '.');
     error.status = response.status;
     throw error;
   }
@@ -401,7 +401,7 @@
     const folderParams = { ...options, fields: 'id,name,mimeType,driveId,trashed,resourceKey,capabilities(canAddChildren)' };
     const metadata = await (await driveFetch('files/' + folder.id, folderParams, path, signal)).json();
     if (metadata.mimeType !== folderMime || metadata.trashed) {
-      throw new Error('Link này không trỏ tới thư mục Google Drive đang sử dụng.');
+      throw new Error(ui('Link này không trỏ tới thư mục Google Drive đang sử dụng.'));
     }
     const resolvedPath = [...path.slice(0, -1), {
       id: folder.id, key: metadata.resourceKey || folder.key,
@@ -433,7 +433,7 @@
 
   async function showFolder(path, latest = false) {
     const request = startAction();
-    message('Đang tải danh sách tiến độ…');
+    message(ui('Đang tải danh sách tiến độ…'));
     fileList.replaceChildren();
     try {
       const folder = await readFolderFiles(path, request.signal);
@@ -445,7 +445,7 @@
       folderInput.value = rootUrl;
       renderFiles(folder.items);
       const files = folder.items.filter((file) => file.mimeType !== folderMime);
-      message(files.length ? files.length + ' tệp tiến độ • Bản cập nhật mới nhất ở trên' : 'Thư mục này chưa có tệp tiến độ.');
+      message(files.length ? files.length + ui(' tệp tiến độ • Bản cập nhật mới nhất ở trên') : ui('Thư mục này chưa có tệp tiến độ.'));
       updateControls();
       if (latest && files.length) await openDriveFile(files[0], trail, true);
       else checkForUpdate();
@@ -469,7 +469,7 @@
       meta.className = 'block text-xs text-slate-500 dark:text-slate-400';
       const isFolder = file.mimeType === folderMime;
       const modified = file.modifiedTime ? formatDateFull(file.modifiedTime) : '';
-      meta.textContent = isFolder ? 'Thư mục' : (modified ? 'Cập nhật ' + modified : 'Tệp tiến độ');
+      meta.textContent = isFolder ? ui('Thư mục') : (modified ? ui('Cập nhật ') + modified : ui('Tệp tiến độ'));
       button.append(name, meta);
       button.addEventListener('click', () => {
         if (isFolder) showFolder([...trail, { id: file.id, key: file.resourceKey }]);
@@ -483,16 +483,16 @@
 
   async function openDriveFile(file, path = trail, latest = false) {
     if (file.capabilities?.canDownload === false) {
-      message('Chủ sở hữu đã giới hạn quyền tải xuống của tệp này.');
+      message(ui('Chủ sở hữu đã giới hạn quyền tải xuống của tệp này.'));
       return;
     }
     if (Number(file.size) > MAX_SCHEDULE_BYTES) {
-      message('Tệp vượt quá giới hạn 30 MB. Hãy mở tệp tiến độ nhỏ hơn.');
+      message(ui('Tệp vượt quá giới hạn 30 MB. Hãy mở tệp tiến độ nhỏ hơn.'));
       return;
     }
     updateCheck?.abort();
     const request = startAction();
-    message('Đang mở ' + file.name + '…');
+    message(ui('Đang mở ') + file.name + '…');
     try {
       const ref = { id: file.id, key: file.resourceKey };
       const response = await driveFetch('files/' + file.id, { supportsAllDrives: 'true', alt: 'media' }, [...path, ref], request.signal);
@@ -513,7 +513,7 @@
       await loadProjectIntoApp(project, false);
       if (request.signal.aborted) return;
       if (dialog.open) dialog.close();
-      showToast('Đã mở ' + file.name, 'success');
+      showToast(ui('Đã mở ') + file.name, 'success');
       message('');
     } catch (error) {
       if (!request.signal.aborted) handleError(error);
@@ -527,7 +527,7 @@
     updateControls();
     if (!googleClientId) {
       el('driveSetup').open = true;
-      message('Chưa có Google OAuth Client ID. Điền cấu hình bên dưới để bật đăng nhập.');
+      message(ui('Chưa có Google OAuth Client ID. Điền cấu hình bên dưới để bật đăng nhập.'));
     } else if (!apiSession && sessionMode === 'temporary') {
       loadIdentity().catch(handleError);
     } else if (trail.length) {
@@ -567,9 +567,9 @@
         if (!response.ok) throw new Error('Unable to end saved session');
       }
       disconnect();
-      message('Đã đăng xuất khỏi SitePlan trên thiết bị này.');
+      message(ui('Đã đăng xuất khỏi SitePlan trên thiết bị này.'));
     } catch {
-      message('Chưa đăng xuất được phiên đã lưu. Kiểm tra kết nối và thử lại.');
+      message(ui('Chưa đăng xuất được phiên đã lưu. Kiểm tra kết nối và thử lại.'));
     } finally {
       signingOut = false;
       updateControls();
@@ -636,9 +636,9 @@
     if (latest) url.searchParams.set('latest', '1');
     try {
       await navigator.clipboard.writeText(url.href);
-      message(latest ? 'Đã sao chép link mở bản mới nhất. Dùng một thư mục riêng cho mỗi công trình.' : 'Đã sao chép link thư mục. Người nhận cần được cấp quyền trên Drive.');
+      message(latest ? ui('Đã sao chép link mở bản mới nhất. Dùng một thư mục riêng cho mỗi công trình.') : ui('Đã sao chép link thư mục. Người nhận cần được cấp quyền trên Drive.'));
     } catch {
-      window.prompt('Sao chép link ứng dụng', url.href);
+      window.prompt(ui('Sao chép link ứng dụng'), url.href);
     }
   }
 
@@ -660,7 +660,7 @@
   connectProgressSync({
     read: driveFetch,
     write(path, params, refs, signal, body) {
-      if (!editorSession) throw new Error('Hãy bật cập nhật trước khi lưu.');
+      if (!editorSession) throw new Error(ui('Hãy bật cập nhật trước khi lưu.'));
       return driveFetch(path, params, refs, signal, { token: editorSession.token, method: body ? 'POST' : 'GET', body })
         .catch((error) => {
           if (error.status === 401) stopEditing();
@@ -685,11 +685,11 @@
     const query = search.toString();
     history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
     const states = {
-      denied: 'Google chưa cấp quyền đọc Drive.',
-      expired: 'Yêu cầu đăng nhập đã hết hạn. Hãy thử lại.',
-      no_refresh: 'Google chưa cấp quyền giữ phiên. Hãy chọn đồng ý khi đăng nhập.',
-      setup: 'Kiểm tra OAuth Client Secret và Authorized redirect URIs trên Google Cloud.',
-      failed: 'Google chưa hoàn tất đăng nhập. Hãy thử lại.'
+      denied: ui('Google chưa cấp quyền đọc Drive.'),
+      expired: ui('Yêu cầu đăng nhập đã hết hạn. Hãy thử lại.'),
+      no_refresh: ui('Google chưa cấp quyền giữ phiên. Hãy chọn đồng ý khi đăng nhập.'),
+      setup: ui('Kiểm tra OAuth Client Secret và Authorized redirect URIs trên Google Cloud.'),
+      failed: ui('Google chưa hoàn tất đăng nhập. Hãy thử lại.')
     };
     if (states[callback]) message(states[callback]);
   }

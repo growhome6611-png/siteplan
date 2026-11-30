@@ -1,6 +1,6 @@
 const DAY_MS = 86400000;
 const fieldEl = (id) => document.getElementById(id);
-const monthLabel = new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthLabel = new Intl.DateTimeFormat(siteplanLocale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 function scheduleDay(value) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -31,24 +31,33 @@ function showScheduleTab(tab) {
 }
 
 function renderGanttChart(tasks) {
-  const canvas = fieldEl('ganttCanvas');
   const wrapper = fieldEl('ganttWrapper');
+  const tablePane = fieldEl('ganttTaskPane');
+  const table = fieldEl('ganttTableContent');
+  const timeline = fieldEl('ganttTimelineContent');
   const project = AppState.currentProject;
-  const full = AppState.chartColumns ?? (wrapper.clientWidth >= 780);
-  fieldEl('chartColumns').setAttribute('aria-pressed', String(full));
-  fieldEl('chartCriticalLegend').classList.toggle('hidden', project.sourceType.startsWith('MS Project MPP'));
-
-  if (!tasks.length) {
+  fieldEl('chartToolbarProject').textContent = project.name;
+  const full = AppState.chartColumns ?? (fieldEl('ganttCanvas').clientWidth >= 770);
+  const columns = ganttColumnsFor(full);
+  syncGanttSettings(project, columns);
+  const oldTop = wrapper.scrollTop;
+  const oldTime = wrapper.scrollLeft;
+  const oldTable = tablePane.scrollLeft;
+  const listedTasks = ganttOrderedTasks(tasks);
+  const hasTasks = listedTasks.length > 0;
+  for (const id of ['ganttTaskPane', 'ganttWrapper', 'ganttDivider']) fieldEl(id).hidden = !hasTasks;
+  fieldEl('chartEmpty').classList.toggle('hidden', hasTasks);
+  if (!hasTasks) {
     chartOrigin = { key: '' };
-    fieldEl('chartToday').disabled = true;
-    fieldEl('chartDate').disabled = true;
-    fieldEl('chartPrintOpen').disabled = true;
-    canvas.innerHTML = '<p class="p-6 text-sm">Không có công việc phù hợp.</p>';
+    for (const id of ['chartToday', 'chartDate', 'chartPrintOpen']) fieldEl(id).disabled = true;
+    table.replaceChildren();
+    timeline.replaceChildren();
     return;
   }
+  sizeGanttSplit();
 
   const wholeProject = AppState.filter === 'all' && !AppState.searchQuery.trim();
-  const rows = (wholeProject && project.summaryTask ? [project.summaryTask, ...tasks] : tasks)
+  const rows = (wholeProject && project.summaryTask ? [project.summaryTask, ...listedTasks] : listedTasks)
     .map((task) => ({ task, start: scheduleDay(task.start), finish: scheduleDay(task.finish) }));
   let minDate = Infinity;
   let maxDate = -Infinity;
@@ -92,13 +101,15 @@ function renderGanttChart(tasks) {
 
   const todayX = now >= first && now <= last ? x(now) : null;
   const bars = new Map();
-  const rowHeight = 38;
-  const rowsHtml = rows.map(({ task, start, finish }, index) => {
+  const rowHeight = 36;
+  const tableRows = [];
+  const timelineRows = [];
+  rows.forEach(({ task, start, finish }, index) => {
     const isSummary = task.hasChildren || task.summary;
     const isProject = task === project.summaryTask;
     const indent = Math.min(full ? 62 : 26, Math.max(0, (task.outlineLevel || 1) - 1) * (full ? 13 : 7));
     const collapsed = AppState.collapsedIds.has(task.uid);
-    const duration = Number.isFinite(task.duration) ? task.duration + ' ngày' : '—';
+    const duration = Number.isFinite(task.duration) ? task.duration + ui(' ngày') : '—';
     const pct = Math.max(0, Math.min(100, Number(task.percentComplete) || 0));
     let bar = '';
     if (start !== null && finish !== null && finish >= start) {
@@ -106,55 +117,49 @@ function renderGanttChart(tasks) {
       const left = x(start);
       const right = left + (milestone ? 10 : Math.max(5, x(finish + 1) - left));
       bars.set(task.uid, { left, right, y: index * rowHeight + rowHeight / 2 });
-      const title = milestone ? 'Mốc tiến độ' : duration + ' · ' + pct + '%';
+      const title = milestone ? ui('Mốc tiến độ') : duration + ' · ' + pct + '%';
       const endLabel = milestone ? shortDay(finish) : duration !== '—' ? shortDay(finish) + ' · ' + duration : shortDay(finish);
       bar = `<span class="gantt-mark start" style="left:${left - 4}px">${shortDay(start)}</span>
         <span class="gantt-bar ${task.critical && !isSummary ? 'gantt-critical' : ''} ${milestone ? 'gantt-milestone' : ''}" title="${title}" style="left:${left}px;width:${right - left}px"><span style="width:${pct}%"></span></span>
         <span class="gantt-mark" style="left:${right + 5}px">${endLabel}</span>`;
     }
-    const name = escapeHTML(isProject ? '总进度 / TỔNG TIẾN ĐỘ' : task.name);
-    return `<div class="gantt-row ${isSummary ? 'gantt-summary' : ''}" data-uid="${escapeHTML(task.uid)}" data-selected="${task.uid === AppState.chartFocus}" ${isProject ? 'data-project-row' : ''}>
-      <div class="gantt-cells">
-        <span class="gantt-extra" title="${escapeHTML(task.wbs || '')}">${escapeHTML(task.id || '—')}</span>
-        <div class="gantt-name-cell" style="padding-left:${4 + indent}px">
-          ${task.hasChildren ? `<button type="button" class="gantt-toggle" data-chart-toggle aria-expanded="${!collapsed}" aria-label="${collapsed ? 'Mở rộng' : 'Thu gọn'} ${name}">${collapsed ? '+' : '−'}</button>` : ''}
-          ${isProject ? `<span class="gantt-tree-name">${name}</span>` : `<button type="button" class="gantt-tree-name" title="${name}">${name}</button>`}
-        </div>
-        <span class="gantt-extra">${shortDay(start)}</span>
-        <span class="gantt-extra">${duration}</span>
-        <span class="gantt-extra">${shortDay(finish)}</span>
-      </div>
-      <div class="gantt-lane">${bar}</div>
+    const name = escapeHTML(isProject ? ui('总进度 / TỔNG TIẾN ĐỘ') : task.name);
+    const attrs = `data-uid="${escapeHTML(task.uid)}" data-selected="${task.uid === AppState.chartFocus}" ${isProject ? 'data-project-row' : ''}`;
+    const nameCell = `<div class="gantt-name-cell" style="padding-left:${4 + indent}px">
+      ${task.hasChildren ? `<button type="button" class="gantt-toggle" data-chart-toggle aria-expanded="${!collapsed}" aria-label="${escapeHTML(collapsed ? ui('Mở rộng') : ui('Thu gọn'))} ${name}">${collapsed ? '+' : '−'}</button>` : ''}
+      ${isProject ? `<span class="gantt-tree-name">${name}</span>` : `<button type="button" class="gantt-tree-name" title="${name}">${name}</button>`}
     </div>`;
-  }).join('');
+    const values = { id: task.id, wbs: task.wbs, start: shortDay(start), duration, finish: shortDay(finish), progress: pct + '%' };
+    tableRows.push(`<div class="gantt-row ${isSummary ? 'gantt-summary' : ''}" ${attrs}>
+      <div class="gantt-cells">
+        ${columns.map(c => c.key === 'name' ? nameCell : `<span>${escapeHTML(values[c.key] || '—')}</span>`).join('')}
+      </div></div>`);
+    timelineRows.push(`<div class="gantt-time-row ${isSummary ? 'gantt-summary' : ''}" ${attrs}><div class="gantt-lane">${bar}</div></div>`);
+  });
 
   const height = rows.length * rowHeight;
-  const axis = `<div class="gantt-head">
-    <div class="gantt-cells">
-      <span class="gantt-extra"><span lang="zh-Hans">序号</span>STT</span>
-      <span class="gantt-name-cell"><span lang="zh-Hans">工作内容</span>Nội dung công việc</span>
-      <span class="gantt-extra"><span lang="zh-Hans">开始</span>Bắt đầu</span>
-      <span class="gantt-extra"><span lang="zh-Hans">工期</span>Thời lượng</span>
-      <span class="gantt-extra"><span lang="zh-Hans">完成</span>Kết thúc</span>
-    </div>
-    <div class="gantt-axis">
-      ${months.map((month) => `<span class="gantt-month" style="left:${month.left}px;width:${month.width}px">${month.name}</span>`).join('')}
-      ${ticks.map((tick) => `<span class="gantt-tick" style="left:${tick.left}px">${tick.label}</span>`).join('')}
-      ${todayX === null ? '' : `<span class="gantt-now-label" style="left:${todayX}px">Hôm nay</span>`}
+  const tableHead = `<div class="gantt-head"><div class="gantt-cells">${columns.map(c =>
+    `<span class="${c.key === 'name' ? 'gantt-name-cell' : ''}">${escapeHTML(ui(c.label))}</span>`).join('')}</div></div>`;
+  const axis = uiTemplate`<div class="gantt-head"><div class="gantt-axis">
+    ${months.map((month) => `<span class="gantt-month" style="left:${month.left}px;width:${month.width}px">${month.name}</span>`).join('')}
+    ${ticks.map((tick) => `<span class="gantt-tick" style="left:${tick.left}px">${tick.label}</span>`).join('')}
+    ${todayX === null ? '' : `<span class="gantt-now-label" style="left:${todayX}px" title="${escapeHTML(ui('Hôm nay'))}" aria-hidden="true"></span>`}
     </div></div>`;
   const grid = `<svg class="gantt-overlay gantt-grid" width="${width}" height="${height}" aria-hidden="true">
     ${ticks.map(({ left }) => `<line x1="${left}" x2="${left}" y2="${height}"></line>`).join('')}
     ${todayX === null ? '' : `<line class="gantt-now" x1="${todayX}" x2="${todayX}" y2="${height}"></line>`}
   </svg>`;
   const links = AppState.chartLinks ? chartArrows(rows, bars, width, height) : '';
-  canvas.innerHTML = `<div class="gantt-board" data-columns="${full ? 'full' : 'compact'}" style="--timeline-width:${width}px">${axis}<div class="gantt-body">${grid}${rowsHtml}${links}</div></div>`;
-  const originKey = project.id + ':' + AppState.ganttZoom + ':' + full;
-  if (chartOrigin.key !== originKey) {
-    const cells = canvas.querySelector('.gantt-head .gantt-cells');
-    const mobileFull = getComputedStyle(cells).position !== 'sticky';
-    wrapper.scrollLeft = mobileFull ? 0 : Math.max(0, (todayX ?? 0) - 45);
-    wrapper.scrollTop = 0;
-  }
+  table.dataset.columns = full ? 'full' : 'compact';
+  table.style.setProperty('--gantt-columns', columns.map(c => c.key === 'name' ? 'minmax(' + c.width + 'px, 1fr)' : c.width + 'px').join(' '));
+  table.style.setProperty('--chart-content-size', columns.reduce((sum, col) => sum + col.width, 0) + 'px');
+  timeline.style.setProperty('--chart-content-size', width + 'px');
+  table.innerHTML = tableHead + '<div class="gantt-body">' + tableRows.join('') + '</div>';
+  timeline.innerHTML = axis + '<div class="gantt-body">' + grid + timelineRows.join('') + links + '</div>';
+  const originKey = project.id + ':' + AppState.ganttZoom;
+  wrapper.scrollLeft = chartOrigin.key === originKey ? oldTime : Math.max(0, (todayX ?? 0) - 45);
+  tablePane.scrollLeft = oldTable;
+  wrapper.scrollTop = tablePane.scrollTop = chartOrigin.key ? oldTop : 0;
   chartOrigin = { key: originKey, todayX, bars, x, minDate, maxDate, rows };
   fieldEl('chartToday').disabled = todayX === null;
 }
@@ -191,28 +196,24 @@ function goToGanttTask(uid) {
   AppState.filter = 'all';
   fieldEl('searchInput').value = '';
   fieldEl('clearSearchBtn').classList.add('hidden');
-  fieldEl('toggleExpandAllBtn').textContent = 'Thu gọn';
+  fieldEl('toggleExpandAllBtn').textContent = ui('Thu gọn');
   AppState.chartFocus = uid;
+  ganttOutlineDepth = 0;
   showScheduleTab('gantt');
   const row = [...fieldEl('ganttCanvas').querySelectorAll('.gantt-row')].find((entry) => entry.dataset.uid === uid);
   if (!row) return;
   const wrapper = fieldEl('ganttWrapper');
-  const headHeight = fieldEl('ganttCanvas').querySelector('.gantt-head').offsetHeight;
-  const top = row.offsetTop + fieldEl('ganttCanvas').querySelector('.gantt-body').offsetTop;
-  wrapper.scrollTop = Math.max(0, top - headHeight - 40);
+  const table = fieldEl('ganttTableContent');
+  wrapper.scrollTop = fieldEl('ganttTaskPane').scrollTop = Math.max(0, row.offsetTop - table.querySelector('.gantt-head').offsetHeight);
   const bar = chartOrigin.bars.get(uid);
-  if (bar) {
-    const cells = row.querySelector('.gantt-cells');
-    const movable = getComputedStyle(cells).position !== 'sticky' ? cells.offsetWidth : 0;
-    wrapper.scrollLeft = Math.max(0, bar.left + movable - 38);
-  }
+  if (bar) wrapper.scrollLeft = Math.max(0, bar.left - 38);
   wrapper.scrollIntoView({ block: 'nearest' });
 }
 
 const todayGroupDefs = [
-  ['active', 'Đang theo kế hoạch hôm nay'],
-  ['due', 'Đến hạn trong 7 ngày'],
-  ['late', 'Quá hạn']
+  ['active', ui('Đang theo kế hoạch hôm nay')],
+  ['due', ui('Đến hạn trong 7 ngày')],
+  ['late', ui('Quá hạn')]
 ];
 
 function getTodayRows(project) {
@@ -222,7 +223,7 @@ function getTodayRows(project) {
   const select = fieldEl('todayArea');
   const choice = AppState.todayArea;
   if (select.dataset.project !== project.id) {
-    select.replaceChildren(new Option('Tất cả hạng mục', ''), ...areas.map((task) => new Option(task.wbs + ' · ' + task.name, task.uid)));
+    select.replaceChildren(new Option(ui('Tất cả hạng mục'), ''), ...areas.map((task) => new Option(task.wbs + ' · ' + task.name, task.uid)));
     select.dataset.project = project.id;
   }
   select.value = choice;
@@ -245,17 +246,17 @@ function getTodayRows(project) {
 }
 
 function renderToday(project) {
-  fieldEl('todayMeta').textContent = new Date().toLocaleDateString('vi-VN') + ' · Theo ngày và % hoàn thành trong bản đang xem';
+  fieldEl('todayMeta').textContent = new Date().toLocaleDateString(siteplanLocale) + ui(' · Theo ngày và % hoàn thành trong bản đang xem');
   const groups = getTodayRows(project);
   fieldEl('todayGroups').innerHTML = todayGroupDefs.map(([key, label]) => {
     const rows = groups[key];
-    const list = rows.map(({ task, finish }) => `<li class="field-task">
+    const list = rows.map(({ task, finish }) => uiTemplate`<li class="field-task">
       <button class="field-task-name" type="button" data-task-detail="${escapeHTML(task.uid)}">
         <strong>${escapeHTML(task.name)}</strong><small>${escapeHTML(task.wbs)} · Hạn ${shortDay(finish)} · ${task.percentComplete}%</small>
       </button>
-      <button type="button" class="field-button" data-go-gantt="${escapeHTML(task.uid)}" aria-label="Xem Gantt: ${escapeHTML(task.name)}">Gantt</button>
+      <button type="button" class="field-button" data-go-gantt="${escapeHTML(task.uid)}" aria-label="${escapeHTML(ui('Xem Gantt:'))} ${escapeHTML(task.name)}">Gantt</button>
     </li>`).join('');
-    return `<section class="field-card"><h3 class="mb-2 text-base font-extrabold">${label} (${rows.length})</h3>${list ? `<ul>${list}</ul>` : '<p class="text-sm">Không có công việc.</p>'}</section>`;
+    return `<section class="field-card"><h3 class="mb-2 text-base font-extrabold">${label} (${rows.length})</h3>${list ? `<ul>${list}</ul>` : uiMarkup('<p class="text-sm">Không có công việc.</p>')}</section>`;
   }).join('');
 }
 
@@ -266,40 +267,40 @@ function versionLabel(project) {
 function compareSchedules(previous, current) {
   const isProject = (item) => item.sourceType.startsWith('MS Project');
   if (!isProject(previous) || !isProject(current)) {
-    throw new Error('Hãy chọn hai bản Microsoft Project MPP hoặc XML lưu từ cùng một dự án để đối chiếu theo UID.');
+    throw new Error(ui('Hãy chọn hai bản Microsoft Project MPP hoặc XML lưu từ cùng một dự án để đối chiếu theo UID.'));
   }
   const before = new Map(previous.tasks.map((task) => [task.uid, task]));
   const after = new Map(current.tasks.map((task) => [task.uid, task]));
   if (before.size !== previous.tasks.length || after.size !== current.tasks.length) {
-    throw new Error('Có UID trùng trong tệp. Hãy xuất lại hai bản từ Microsoft Project.');
+    throw new Error(ui('Có UID trùng trong tệp. Hãy xuất lại hai bản từ Microsoft Project.'));
   }
   if (!current.tasks.some((task) => before.has(task.uid))) {
-    throw new Error('Hai bản không có công việc trùng UID. Hãy kiểm tra lại tệp đã chọn.');
+    throw new Error(ui('Hai bản không có công việc trùng UID. Hãy kiểm tra lại tệp đã chọn.'));
   }
   const result = [];
   for (const task of current.tasks) {
     const old = before.get(task.uid);
     if (!old) {
-      result.push({ task, label: 'Thêm mới', kind: 'added' });
+      result.push({ task, label: ui('Thêm mới'), kind: 'added' });
       continue;
     }
     const changes = [];
-    for (const [key, label] of [['start', 'Bắt đầu'], ['finish', 'Kết thúc']]) {
+    for (const [key, label] of [['start', ui('Bắt đầu')], ['finish', ui('Kết thúc')]]) {
       const a = scheduleDay(old[key]);
       const b = scheduleDay(task[key]);
       if (a === b) continue;
       const dayChange = a !== null && b !== null ? b - a : null;
-      const shift = dayChange === null ? '' : ` (${dayChange > 0 ? 'lùi' : 'sớm'} ${Math.abs(dayChange)} ngày)`;
+      const shift = dayChange === null ? '' : ` (${dayChange > 0 ? ui('lùi') : ui('sớm')} ${Math.abs(dayChange)} ${ui('ngày')})`;
       changes.push(`${label} ${shortDay(a)} → ${shortDay(b)}${shift}`);
     }
     if (old.percentComplete !== task.percentComplete) {
-      changes.push(`Hoàn thành ${old.percentComplete}% → ${task.percentComplete}%`);
+      changes.push(uiTemplate`Hoàn thành ${old.percentComplete}% → ${task.percentComplete}%`);
     }
-    if (old.name !== task.name) changes.push('Đổi tên từ ' + old.name);
+    if (old.name !== task.name) changes.push(ui('Đổi tên từ ') + old.name);
     if (changes.length) result.push({ task, label: changes.join(' · '), kind: 'changed' });
   }
   for (const task of previous.tasks) {
-    if (!after.has(task.uid)) result.push({ task, label: 'Đã bỏ khỏi bản mới', kind: 'removed' });
+    if (!after.has(task.uid)) result.push({ task, label: ui('Đã bỏ khỏi bản mới'), kind: 'removed' });
   }
   return result;
 }
@@ -318,7 +319,7 @@ function clearFieldState() {
   fieldEl('chartDate').value = '';
   fieldEl('todayArea').replaceChildren();
   delete fieldEl('todayArea').dataset.project;
-  for (const id of ['compareDialog', 'reportDialog', 'chartPrintDialog', 'planPrintDialog']) {
+  for (const id of ['compareDialog', 'reportDialog', 'chartPrintDialog', 'planPrintDialog', 'chartSettingsDialog']) {
     const dialog = fieldEl(id);
     if (dialog.open) dialog.close();
   }
@@ -331,18 +332,18 @@ function makeFieldReport(project) {
   const groups = getTodayRows(project);
   const compactRows = (rows) => rows.slice(0, 4).map(({ task, finish }) => `<tr>
     <td>${escapeHTML(task.wbs)} · ${escapeHTML(task.name)}</td><td>${shortDay(finish)}</td><td>${task.percentComplete}%</td></tr>`).join('');
-  const area = fieldEl('todayArea').selectedOptions[0]?.textContent || 'Tất cả hạng mục';
+  const area = fieldEl('todayArea').selectedOptions[0]?.textContent || ui('Tất cả hạng mục');
   const diff = comparedVersions?.id === project.id ? comparedVersions : null;
   const importantChanges = diff?.changes.slice().sort((a, b) =>
     Number(Boolean(b.task.milestone || b.task.summary)) - Number(Boolean(a.task.milestone || a.task.summary))) || [];
-  return `<h2 id="reportHeading" class="text-xl font-extrabold">Tóm tắt tiến độ công trường</h2>
+  return uiTemplate`<h2 id="reportHeading" class="text-xl font-extrabold">Tóm tắt tiến độ công trường</h2>
     <p class="mt-2"><strong>${escapeHTML(project.name)}</strong></p>
-    <p class="text-sm">Ngày xem ${new Date().toLocaleDateString('vi-VN')} · ${escapeHTML(area)}</p>
-    <p class="text-sm">Tệp ${escapeHTML(versionLabel(project))} · ${escapeHTML(project.drive ? 'Sửa trên Drive ' + formatDateFull(project.updatedAt) : 'Mở trên thiết bị ' + formatDateFull(project.updatedAt))}</p>
+    <p class="text-sm">Ngày xem ${new Date().toLocaleDateString(siteplanLocale)} · ${escapeHTML(area)}</p>
+    <p class="text-sm">Tệp ${escapeHTML(versionLabel(project))} · ${escapeHTML(project.drive ? ui('Sửa trên Drive ') + formatDateFull(project.updatedAt) : ui('Mở trên thiết bị ') + formatDateFull(project.updatedAt))}</p>
     ${todayGroupDefs.filter(([key]) => key !== 'active').map(([key, label]) => `<h3>${label} (${groups[key].length})</h3>
-      ${groups[key].length ? `<table><thead><tr><th>Công việc</th><th>Hạn</th><th>%</th></tr></thead><tbody>${compactRows(groups[key])}</tbody></table>` : '<p>Không có công việc.</p>'}
-      ${groups[key].length > 4 ? '<p class="text-sm">Hiển thị 4 công việc đến hạn sớm nhất.</p>' : ''}`).join('')}
-    ${diff ? `<h3>Thay đổi so với ${escapeHTML(diff.previous)} (${importantChanges.length})</h3>
+      ${groups[key].length ? uiTemplate`<table><thead><tr><th>Công việc</th><th>Hạn</th><th>%</th></tr></thead><tbody>${compactRows(groups[key])}</tbody></table>` : uiMarkup('<p>Không có công việc.</p>')}
+      ${groups[key].length > 4 ? uiMarkup('<p class="text-sm">Hiển thị 4 công việc đến hạn sớm nhất.</p>') : ''}`).join('')}
+    ${diff ? uiTemplate`<h3>Thay đổi so với ${escapeHTML(diff.previous)} (${importantChanges.length})</h3>
       <ul>${importantChanges.slice(0, 4).map(({ task, label }) => `<li class="text-sm">${escapeHTML(task.wbs + ' · ' + task.name + ' — ' + label)}</li>`).join('')}</ul>` : ''}`;
 }
 
@@ -361,6 +362,7 @@ fieldEl('todayGroups').addEventListener('click', (event) => {
 });
 fieldEl('chartColumns').addEventListener('click', (event) => {
   AppState.chartColumns = event.currentTarget.getAttribute('aria-pressed') !== 'true';
+  customGanttColumns = null;
   renderAll();
 });
 fieldEl('chartLinks').addEventListener('click', (event) => {
@@ -369,15 +371,15 @@ fieldEl('chartLinks').addEventListener('click', (event) => {
   renderAll();
 });
 fieldEl('chartToday').addEventListener('click', () => {
-  const cells = document.querySelector('.gantt-head .gantt-cells');
-  const movable = cells && getComputedStyle(cells).position !== 'sticky' ? cells.offsetWidth : 0;
-  fieldEl('ganttWrapper').scrollLeft = Math.max(0, (chartOrigin.todayX || 0) + movable - 45);
+  fieldEl('ganttWrapper').scrollLeft = Math.max(0, (chartOrigin.todayX || 0) - 45);
+  fieldEl('chartSettingsDialog').close();
 });
 function toggleExpandedChart(expanded) {
   document.body.classList.toggle('chart-expanded', expanded);
+  if (!expanded) exitGanttLandscape();
   const button = fieldEl('chartExpand');
   button.setAttribute('aria-pressed', String(expanded));
-  button.textContent = expanded ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+  button.textContent = expanded ? ui('Thoát toàn màn hình') : ui('Toàn màn hình');
 }
 
 fieldEl('chartExpand').addEventListener('click', () => {
@@ -392,11 +394,14 @@ window.addEventListener('keydown', (event) => {
   }
 });
 window.addEventListener('resize', () => {
-  if (AppState.currentProject && AppState.activeTab === 'gantt' && AppState.chartColumns === null) renderAll();
+  if (AppState.currentProject && AppState.activeTab === 'gantt') {
+    sizeGanttSplit();
+    if (AppState.chartColumns === null && !customGanttColumns) renderAll();
+  }
 });
 fieldEl('compareOpen').addEventListener('click', () => {
   const project = AppState.currentProject;
-  fieldEl('compareCurrent').textContent = 'Bản đang xem ' + versionLabel(project) + ' · Chọn hai bản lưu từ cùng một dự án để đối chiếu theo UID.';
+  fieldEl('compareCurrent').textContent = ui('Bản đang xem ') + versionLabel(project) + ui(' · Chọn hai bản lưu từ cùng một dự án để đối chiếu theo UID.');
   fieldEl('compareFile').value = '';
   fieldEl('compareDialog').showModal();
 });
@@ -406,7 +411,7 @@ fieldEl('compareFile').addEventListener('change', async (event) => {
   const current = AppState.currentProject;
   const input = event.currentTarget;
   comparedVersions = null;
-  fieldEl('compareStatus').textContent = 'Đang đọc bản cũ…';
+  fieldEl('compareStatus').textContent = ui('Đang đọc bản cũ…');
   fieldEl('compareResults').replaceChildren();
   input.disabled = true;
   try {
@@ -416,7 +421,7 @@ fieldEl('compareFile').addEventListener('change', async (event) => {
     comparedVersions = { id: current.id, previous: file.name, changes };
     const counts = { changed: 0, added: 0, removed: 0 };
     for (const change of changes) counts[change.kind]++;
-    fieldEl('compareStatus').textContent = `${counts.changed} thay đổi · ${counts.added} thêm mới · ${counts.removed} bỏ khỏi bản mới`;
+    fieldEl('compareStatus').textContent = uiTemplate`${counts.changed} thay đổi · ${counts.added} thêm mới · ${counts.removed} bỏ khỏi bản mới`;
     fieldEl('compareResults').innerHTML = changes.map(({ task, label }) =>
       `<div class="field-card text-sm"><strong>${escapeHTML(task.wbs + ' · ' + task.name)}</strong><p>${escapeHTML(label)}</p></div>`).join('');
   } catch (error) {
@@ -436,9 +441,9 @@ fieldEl('reportPrint').addEventListener('click', () => {
 
 function renderResources(project) {
   const container = fieldEl('resourceRows');
-  const resourceLabels = { WORK: 'Nhân công / thiết bị', MATERIAL: 'Vật liệu', COST: 'Chi phí' };
+  const resourceLabels = { WORK: ui('Nhân công / thiết bị'), MATERIAL: ui('Vật liệu'), COST: ui('Chi phí') };
   if (!project.resources?.length) {
-    container.innerHTML = '<p class="text-sm">Chưa có danh sách nguồn lực đọc được. Danh sách lấy từ bảng Resources trong tệp Project.</p>';
+    container.innerHTML = uiMarkup('<p class="text-sm">Chưa có danh sách nguồn lực đọc được. Danh sách lấy từ bảng Resources trong tệp Project.</p>');
     return;
   }
   const query = fieldEl('resourceSearch').value.trim().toLocaleLowerCase('vi');
@@ -453,15 +458,15 @@ function renderResources(project) {
     (resource.name + ' ' + (resource.group || '')).toLocaleLowerCase('vi').includes(query));
   container.innerHTML = visible.map((resource) => {
     const assigned = Array.from(byResource.get(resource.uid) || [], (uid) => tasks.get(uid));
-    const subtitle = [resourceLabels[resource.type], resource.group, assigned.length + ' công việc'].filter(Boolean).join(' · ');
+    const subtitle = [resourceLabels[resource.type], resource.group, assigned.length + ui(' công việc')].filter(Boolean).join(' · ');
     return `<details class="resource-item"><summary><strong>${escapeHTML(resource.name)}</strong>
       <small>${escapeHTML(subtitle)}</small></summary>
       ${assigned.length ? `<ul>${assigned.map((task) => `<li class="field-task">
         <span>${escapeHTML(task.wbs + ' · ' + task.name)}</span>
         <button type="button" class="field-button" data-resource-task="${escapeHTML(task.uid)}">Gantt</button>
-      </li>`).join('')}</ul>` : '<p class="py-2 text-sm">Chưa có công việc được phân công.</p>'}
+      </li>`).join('')}</ul>` : uiMarkup('<p class="py-2 text-sm">Chưa có công việc được phân công.</p>')}
     </details>`;
-  }).join('') || '<p class="text-sm">Không tìm thấy nguồn lực phù hợp.</p>';
+  }).join('') || uiMarkup('<p class="text-sm">Không tìm thấy nguồn lực phù hợp.</p>');
 }
 
 function dateInputValue(day) {
@@ -479,8 +484,8 @@ function makeGanttPrintPages(project, rows, first, last) {
     if (dated.length) sections.push({ start, end, dated });
   }
   const pages = sections.reduce((total, section) => total + Math.ceil(section.dated.length / linesPerPage), 0);
-  if (!pages) throw new Error('Khoảng thời gian này không có công việc đang hiển thị.');
-  if (pages > 100) throw new Error('Báo cáo vượt 100 trang. Hãy thu hẹp khoảng thời gian hoặc lọc theo hạng mục.');
+  if (!pages) throw new Error(ui('Khoảng thời gian này không có công việc đang hiển thị.'));
+  if (pages > 100) throw new Error(ui('Báo cáo vượt 100 trang. Hãy thu hẹp khoảng thời gian hoặc lọc theo hạng mục.'));
   let page = 0;
   return sections.flatMap(({ start, end, dated }) => {
     const days = end - start + 1;
@@ -496,14 +501,14 @@ function makeGanttPrintPages(project, rows, first, last) {
         const percent = Math.max(0, Math.min(100, Number(task.percentComplete) || 0));
         const barSize = Math.max(0.8, offset(Math.min(finish, end) + 1) - offset(clipped));
         const css = task.milestone ? 'print-mark' : task.hasChildren || task.summary ? 'print-summary' : task.critical ? 'print-critical' : '';
-        const name = task === project.summaryTask ? 'TỔNG TIẾN ĐỘ' : `${task.wbs} ${task.name}`;
+        const name = task === project.summaryTask ? ui('TỔNG TIẾN ĐỘ') : `${task.wbs} ${task.name}`;
         return `<div class="print-gantt-row">
           <span class="print-gantt-name" style="padding-left:${Math.min(30, Math.max(0, (task.outlineLevel || 1) - 1) * 6) + 4}px">${escapeHTML(name)}</span><span>${shortDay(begin)}</span>
-          <span>${Number.isFinite(task.duration) ? task.duration + ' ngày' : '—'}</span><span>${shortDay(finish)}</span>
+          <span>${Number.isFinite(task.duration) ? task.duration + ui(' ngày') : '—'}</span><span>${shortDay(finish)}</span>
           <span class="print-gantt-lane"><i class="${css}" style="left:${offset(clipped)}%;width:${barSize}%"><b style="width:${percent}%"></b></i></span>
         </div>`;
       }).join('');
-      parts.push(`<section class="print-gantt-page">
+      parts.push(uiTemplate`<section class="print-gantt-page">
         <h2>Bảng & Gantt · ${escapeHTML(project.name)}</h2>
         <p>${escapeHTML(versionLabel(project))} · ${dateInputValue(start)} – ${dateInputValue(end)} · Trang ${++page}/${pages}</p>
         <div class="print-gantt-row print-gantt-head"><span>Nội dung công việc</span><span>Bắt đầu</span><span>Thời lượng</span><span>Kết thúc</span>
@@ -525,17 +530,17 @@ fieldEl('chartDate').addEventListener('change', (event) => {
   const day = scheduleDay(event.target.value);
   if (day === null || !chartOrigin.x) return;
   if (day < chartOrigin.minDate || day > chartOrigin.maxDate) {
-    showToast('Ngày nằm ngoài phạm vi biểu đồ.', 'info');
+    showToast(ui('Ngày nằm ngoài phạm vi biểu đồ.'), 'info');
     return;
   }
-  const cells = document.querySelector('.gantt-head .gantt-cells');
-  const movable = getComputedStyle(cells).position !== 'sticky' ? cells.offsetWidth : 0;
-  fieldEl('ganttWrapper').scrollLeft = Math.max(0, chartOrigin.x(day) + movable - 24);
+  fieldEl('ganttWrapper').scrollLeft = Math.max(0, chartOrigin.x(day) - 24);
+  fieldEl('chartSettingsDialog').close();
 });
 fieldEl('chartPrintOpen').addEventListener('click', () => {
   fieldEl('chartPrintFrom').value = dateInputValue(chartOrigin.minDate);
   fieldEl('chartPrintTo').value = dateInputValue(chartOrigin.maxDate);
   fieldEl('chartPrintStatus').textContent = '';
+  fieldEl('chartSettingsDialog').close();
   fieldEl('chartPrintDialog').showModal();
 });
 fieldEl('chartPrintForm').addEventListener('submit', (event) => {
@@ -545,7 +550,7 @@ fieldEl('chartPrintForm').addEventListener('submit', (event) => {
   const status = fieldEl('chartPrintStatus');
   status.textContent = '';
   try {
-    if (from === null || to === null || from > to) throw new Error('Hãy chọn khoảng ngày hợp lệ.');
+    if (from === null || to === null || from > to) throw new Error(ui('Hãy chọn khoảng ngày hợp lệ.'));
     fieldEl('chartPrintPages').innerHTML = makeGanttPrintPages(
       AppState.currentProject, chartOrigin.rows, Math.max(from, chartOrigin.minDate), Math.min(to, chartOrigin.maxDate)
     );

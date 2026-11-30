@@ -25,7 +25,7 @@ function connectProgressSync(drive) {
   function refreshControls() {
     el('progressToolbar').classList.toggle('hidden', !active?.ref);
     el('progressMode').hidden = !canWrite(active);
-    el('progressMode').textContent = drive.writerActive() ? 'Tắt cập nhật' : 'Bật cập nhật';
+    el('progressMode').textContent = drive.writerActive() ? ui('Tắt cập nhật') : ui('Bật cập nhật');
     el('progressMode').setAttribute('aria-pressed', String(drive.writerActive()));
     refreshTask();
   }
@@ -43,15 +43,15 @@ function connectProgressSync(drive) {
     const direct = editable && (!active.ref || drive.writerActive());
     el('progressTask').hidden = !task;
     el('progressEdit').hidden = !editable;
-    el('progressEdit').textContent = direct ? 'Cập nhật công việc' : 'Bật cập nhật để chỉnh sửa';
+    el('progressEdit').textContent = direct ? ui('Cập nhật công việc') : ui('Bật cập nhật để chỉnh sửa');
     el('progressHistory').hidden = !last;
     el('progressTaskLatest').textContent = !leaf
-      ? 'Hạng mục tổng lấy % từ các công việc cấp chi tiết khi có cập nhật.'
-      : last ? 'Cập nhật ' + formatDateFull(last.createdTime) + ' · ' + last.author
-      : !active.ref ? 'Tệp trên thiết bị · thay đổi lưu trong ứng dụng trên máy này.'
-      : !active.ready ? 'Đang chờ đồng bộ dữ liệu.'
-      : !canWrite(active) ? 'Chế độ xem · tài khoản cần quyền chỉnh sửa tệp và thư mục trên Drive.'
-      : 'Có thể cập nhật công việc này.';
+      ? ui('Hạng mục tổng lấy % từ các công việc cấp chi tiết khi có cập nhật.')
+      : last ? ui('Cập nhật ') + formatDateFull(last.createdTime) + ' · ' + last.author
+      : !active.ref ? ui('Tệp trên thiết bị · thay đổi lưu trong ứng dụng trên máy này.')
+      : !active.ready ? ui('Đang chờ đồng bộ dữ liệu.')
+      : !canWrite(active) ? ui('Chế độ xem · tài khoản cần quyền chỉnh sửa tệp và thư mục trên Drive.')
+      : ui('Có thể cập nhật công việc này.');
     if (historyDialog.open) renderHistory();
   }
 
@@ -86,7 +86,7 @@ function connectProgressSync(drive) {
         latest: 0,
         lastFullScan: 0
       };
-      if (shared) el('progressStatus').textContent = 'Đang tải cập nhật từ Drive…';
+      if (shared) el('progressStatus').textContent = ui('Đang tải cập nhật từ Drive…');
     }
     refreshControls();
     if (shared) syncProgress();
@@ -119,7 +119,7 @@ function connectProgressSync(drive) {
   async function syncProgress(force = false) {
     const state = active;
     if (!state?.ref || state.sync || !navigator.onLine) {
-      if (state?.ref && !navigator.onLine) el('progressStatus').textContent = 'Ngoại tuyến · đang xem bản đã tải.';
+      if (state?.ref && !navigator.onLine) el('progressStatus').textContent = ui('Ngoại tuyến · đang xem bản đã tải.');
       return;
     }
     const request = state.sync = new AbortController();
@@ -144,7 +144,7 @@ function connectProgressSync(drive) {
       do {
         const response = await drive.read('files', params, path, request.signal);
         const data = await response.json();
-        if (data.incompleteSearch) throw new Error('Google Drive chưa trả về đầy đủ dữ liệu.');
+        if (data.incompleteSearch) throw new Error(ui('Google Drive chưa trả về đầy đủ dữ liệu.'));
         for (const file of data.files || []) {
           const record = decode(file);
           if (record && state.originals.has(record.uid)) {
@@ -161,10 +161,10 @@ function connectProgressSync(drive) {
       if (full) state.lastFullScan = Date.now();
       applyRecords(state, records);
       refreshTask();
-      el('progressStatus').textContent = 'Đã đồng bộ ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      el('progressStatus').textContent = ui('Đã đồng bộ ') + new Date().toLocaleTimeString(siteplanLocale, { hour: '2-digit', minute: '2-digit' });
     } catch (error) {
       if (active === state) {
-        el('progressStatus').textContent = 'Chưa đồng bộ được. Bấm Đồng bộ để thử lại.';
+        el('progressStatus').textContent = ui('Chưa đồng bộ được. Bấm Đồng bộ để thử lại.');
         drive.readError(error);
       }
     } finally {
@@ -265,16 +265,16 @@ function connectProgressSync(drive) {
 
   function readInput() {
     const name = el('progressTaskName').value.trim();
-    if (!name || name.length > 180) throw new Error('Tên công việc phải có từ 1 đến 180 ký tự.');
+    if (!name || name.length > 180) throw new Error(ui('Tên công việc phải có từ 1 đến 180 ký tự.'));
     const percentComplete = el('progressPercent').valueAsNumber;
     const start = el('progressStart').value;
     const finish = el('progressFinish').value;
     const notes = el('progressNotes').value;
     if (!Number.isInteger(percentComplete) || percentComplete < 0 || percentComplete > 100) {
-      throw new Error('Nhập % hoàn thành là số nguyên từ 0 đến 100.');
+      throw new Error(ui('Nhập % hoàn thành là số nguyên từ 0 đến 100.'));
     }
     if (!validDate(start) || !validDate(finish) || start && finish && start > finish) {
-      throw new Error('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
+      throw new Error(ui('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'));
     }
     return { name, percentComplete, start, finish, notes };
   }
@@ -297,14 +297,14 @@ function connectProgressSync(drive) {
     el('progressHistoryRows').innerHTML = rows.slice(-30).reverse().map((entry) => {
       const patch = entry.patch;
       const parts = [];
-      if ('name' in patch) parts.push('Tên công việc: ' + patch.name);
-      if ('percentComplete' in patch) parts.push('Hoàn thành ' + patch.percentComplete + '%');
-      if ('start' in patch) parts.push('Bắt đầu ' + (patch.start || '—') + ' · Kết thúc ' + (patch.finish || '—'));
-      if ('notes' in patch) parts.push(patch.notes ? 'Ghi chú: ' + patch.notes : 'Đã xóa ghi chú');
+      if ('name' in patch) parts.push(ui('Tên công việc: ') + patch.name);
+      if ('percentComplete' in patch) parts.push(ui('Hoàn thành ') + patch.percentComplete + '%');
+      if ('start' in patch) parts.push(ui('Bắt đầu ') + (patch.start || '—') + ui(' · Kết thúc ') + (patch.finish || '—'));
+      if ('notes' in patch) parts.push(patch.notes ? ui('Ghi chú: ') + patch.notes : ui('Đã xóa ghi chú'));
       return `<article class="field-card text-sm"><strong>${escapeHTML(entry.author)}</strong>
         <p class="text-xs">${escapeHTML(formatDateFull(entry.createdTime))}</p>
         <p class="mt-1 whitespace-pre-wrap break-words">${escapeHTML(parts.join('\n'))}</p></article>`;
-    }).join('') || '<p>Chưa có cập nhật.</p>';
+    }).join('') || uiMarkup('<p>Chưa có cập nhật.</p>');
   }
 
   async function saveProgress(event) {
@@ -321,18 +321,18 @@ function connectProgressSync(drive) {
     const request = state.write = new AbortController();
     const timeout = setTimeout(() => request.abort(), 20000);
     try {
-      if (!navigator.onLine) throw new Error('Cần có mạng để lưu lên Drive.');
+      if (!navigator.onLine) throw new Error(ui('Cần có mạng để lưu lên Drive.'));
       const patch = formPatch(readInput(), editing.original);
-      if (!Object.keys(patch).length) throw new Error('Chưa có thay đổi để lưu.');
+      if (!Object.keys(patch).length) throw new Error(ui('Chưa có thay đổi để lưu.'));
       const description = JSON.stringify({ schema, uid: editing.uid, author, patch });
       saving = true;
       el('progressSave').disabled = true;
       el('progressCancel').disabled = true;
-      info.textContent = 'Đang lưu lên Drive…';
+      info.textContent = ui('Đang lưu lên Drive…');
       const { path, file } = state.ref;
       if (editing.pending?.description !== description) {
         const data = await (await drive.write('files/generateIds', { count: '1', space: 'drive', type: 'files' }, path, request.signal)).json();
-        if (!drive.validId(data.ids?.[0])) throw new Error('Drive chưa cấp mã lưu. Hãy thử lại.');
+        if (!drive.validId(data.ids?.[0])) throw new Error(ui('Drive chưa cấp mã lưu. Hãy thử lại.'));
         editing.pending = { id: data.ids[0], description };
       }
       const { id } = editing.pending;
@@ -355,20 +355,20 @@ function connectProgressSync(drive) {
       const record = decode(saved);
       if (!record || saved.id !== id || saved.description !== description
         || !saved.parents?.includes(path.at(-1).id) || saved.appProperties?.siteplan_progress !== file.id) {
-        throw new Error('Drive chưa xác nhận được bản cập nhật. Bấm lưu lại để kiểm tra.');
+        throw new Error(ui('Drive chưa xác nhận được bản cập nhật. Bấm lưu lại để kiểm tra.'));
       }
       state.confirmed.set(id, record);
       applyRecords(state, new Map([...state.records, [id, record]]));
       try { localStorage.setItem(authorKey, name); } catch {}
       editDialog.close();
-      showToast('Đã lưu cập nhật lên Google Drive.', 'success');
-      el('progressStatus').textContent = 'Đã lưu lên Drive';
+      showToast(ui('Đã lưu cập nhật lên Google Drive.'), 'success');
+      el('progressStatus').textContent = ui('Đã lưu lên Drive');
       syncProgress();
     } catch (error) {
       if (active === state) {
         info.textContent = error.name === 'AbortError'
-          ? 'Drive chưa xác nhận. Bấm lưu lại để kiểm tra.'
-          : error.status === 401 ? 'Phiên chỉnh sửa đã hết hạn. Đóng biểu mẫu rồi bật lại chế độ cập nhật.' : error.message;
+          ? ui('Drive chưa xác nhận. Bấm lưu lại để kiểm tra.')
+          : error.status === 401 ? ui('Phiên chỉnh sửa đã hết hạn. Đóng biểu mẫu rồi bật lại chế độ cập nhật.') : error.message;
       }
     } finally {
       clearTimeout(timeout);
@@ -385,7 +385,7 @@ function connectProgressSync(drive) {
     const info = el('progressFormStatus');
     try {
       const patch = formPatch(readInput(), editing.original);
-      if (!Object.keys(patch).length) throw new Error('Chưa có thay đổi để lưu.');
+      if (!Object.keys(patch).length) throw new Error(ui('Chưa có thay đổi để lưu.'));
       if ('start' in patch && patch.start === editing.original.start) delete patch.start;
       if ('finish' in patch && patch.finish === editing.original.finish) delete patch.finish;
       const project = state.project;
@@ -398,13 +398,13 @@ function connectProgressSync(drive) {
       saving = true;
       el('progressSave').disabled = true;
       el('progressCancel').disabled = true;
-      if (!await ProjectDB.saveProject(updated)) throw new Error('Chưa lưu được trên thiết bị. Kiểm tra quyền lưu của trình duyệt.');
+      if (!await ProjectDB.saveProject(updated)) throw new Error(ui('Chưa lưu được trên thiết bị. Kiểm tra quyền lưu của trình duyệt.'));
       if (active !== state) return;
       Object.assign(project, updated);
       renderAll();
       openTaskDetail(editing.uid);
       editDialog.close();
-      showToast('Đã lưu thay đổi trên thiết bị.', 'success');
+      showToast(ui('Đã lưu thay đổi trên thiết bị.'), 'success');
     } catch (error) {
       if (active === state) info.textContent = error.message;
     } finally {
@@ -428,10 +428,10 @@ function connectProgressSync(drive) {
       return;
     }
     el('progressAuthorLabel').classList.toggle('hidden', !active.ref);
-    el('progressSave').textContent = active.ref ? 'Lưu và đồng bộ' : 'Lưu trên thiết bị';
+    el('progressSave').textContent = active.ref ? ui('Lưu và đồng bộ') : ui('Lưu trên thiết bị');
     el('progressSaveHint').textContent = active.ref
-      ? 'Lưu thay đổi vào Drive. Ngày sửa dùng để theo dõi trên app.'
-      : 'Lưu vào ứng dụng trên máy này. Muốn chia sẻ, hãy mở tệp tiến độ từ Google Drive.';
+      ? ui('Lưu thay đổi vào Drive. Ngày sửa dùng để theo dõi trên app.')
+      : ui('Lưu vào ứng dụng trên máy này. Muốn chia sẻ, hãy mở tệp tiến độ từ Google Drive.');
     draft = { state: active, uid: String(task.uid), original: editValues(task) };
     const values = draft.original;
     el('progressEditName').textContent = task.wbs + ' · ' + task.name;

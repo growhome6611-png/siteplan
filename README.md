@@ -1,6 +1,16 @@
-# SitePlan Pro V3.4 · Xem tiến độ công trình
+# SitePlan Pro V3.6 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
+
+## Chế độ xem Gantt
+
+- Trong **Bảng & Gantt**, kéo tay nắm giữa bảng và biểu đồ để đổi độ rộng. Trên máy tính có thể chọn tay nắm rồi dùng phím mũi tên. Vuốt ngang từng bên riêng, cuộn dọc sẽ giữ hai bên cùng hàng.
+- Bấm **Màn hình ngang** để mở chế độ xem toàn màn hình dành cho Gantt. Nếu trình duyệt không hỗ trợ xoay tự động, hãy xoay điện thoại bằng tay và bật tự xoay của thiết bị.
+- Mở **Tùy chọn Gantt** để đổi tỷ lệ ngày/tuần/tháng, nhảy đến ngày, lọc, sắp xếp trong cùng hạng mục, đổi cấp WBS, bật/tắt các cột, in PDF hoặc chuyển sang Kế hoạch, Danh sách WBS và Nguồn lực. Các cột hiện có dùng dữ liệu gốc đã được đọc từ tệp.
+
+## Ngôn ngữ giao diện
+
+Chọn Tiếng Việt, English, 简体中文, 日本語 hoặc 한국어 trong danh sách cạnh nút Google Drive. Ứng dụng tải lại giao diện và ghi nhớ lựa chọn trên thiết bị. Tên dự án, công việc, nguồn lực, nội dung ghi chú do người dùng nhập và dữ liệu mẫu giữ nguyên ngôn ngữ gốc.
 
 ## Xem và tra cứu tiến độ
 
