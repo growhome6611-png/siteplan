@@ -2,6 +2,8 @@ function connectProgressSync(drive) {
   const el = (id) => document.getElementById(id);
   const editDialog = el('progressDialog');
   const historyDialog = el('progressHistoryDialog');
+  const percentInput = el('progressPercent');
+  const percentValue = el('progressPercentValue');
   const schema = 'siteplan-progress-v1';
   const { fields, parseLink, linkText, types } = siteplanTaskFields;
   const fieldEntries = Object.entries(fields);
@@ -13,6 +15,10 @@ function connectProgressSync(drive) {
   let active;
   let draft;
   let saving = false;
+
+  function refreshPercentValue() {
+    percentValue.textContent = percentInput.value + '%';
+  }
 
   function supported(project) {
     return project?.driveRef && project.sourceType.startsWith('MS Project')
@@ -66,6 +72,7 @@ function connectProgressSync(drive) {
     el('progressSave').disabled = false;
     el('progressCancel').disabled = false;
     el('progressForm').reset();
+    refreshPercentValue();
     el('progressFormStatus').textContent = '';
     el('progressEditName').textContent = '';
     el('progressHistoryRows').replaceChildren();
@@ -329,7 +336,7 @@ function connectProgressSync(drive) {
   function readInput() {
     const name = el('progressTaskName').value.trim();
     if (!name || name.length > 180) throw new Error(ui('Tên công việc phải có từ 1 đến 180 ký tự.'));
-    const percentComplete = el('progressPercent').valueAsNumber;
+    const percentComplete = percentInput.valueAsNumber;
     const start = el('progressStart').value;
     const finish = el('progressFinish').value;
     const notes = el('progressNotes').value;
@@ -521,7 +528,8 @@ function connectProgressSync(drive) {
     const values = draft.original;
     el('progressEditName').textContent = task.wbs + ' · ' + task.name;
     el('progressTaskName').value = values.name;
-    el('progressPercent').value = values.percentComplete;
+    percentInput.value = values.percentComplete;
+    refreshPercentValue();
     el('progressStart').value = values.start;
     el('progressFinish').value = values.finish;
     el('progressNotes').value = values.notes;
@@ -532,6 +540,7 @@ function connectProgressSync(drive) {
     try { el('progressAuthor').value = localStorage.getItem(authorKey) || ''; } catch {}
     editDialog.showModal();
   });
+  percentInput.addEventListener('input', refreshPercentValue);
   el('progressForm').addEventListener('submit', saveProgress);
   el('progressCancel').addEventListener('click', () => editDialog.close());
   editDialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });

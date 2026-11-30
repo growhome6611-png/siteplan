@@ -1,4 +1,4 @@
-# SitePlan Pro V3.12 · Xem tiến độ công trình
+# SitePlan Pro V3.13 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -52,7 +52,7 @@ Công tắc **Hiện chậm ước tính** ở đầu trang áp dụng cho các 
 
 ## Sửa % ngay trên tệp mở từ máy
 
-Chọn công việc cấp chi tiết trong WBS, Hôm nay hoặc Gantt, bấm **Cập nhật công việc**, sửa % rồi chọn **Lưu trên thiết bị**. Mở lại bản đã lưu qua biểu tượng Lịch sử dự án. Các sửa đổi cục bộ lưu trong trình duyệt. Muốn cả nhóm thấy thay đổi, mở cùng tệp từ Drive và thực hiện cập nhật ở bản dùng chung.
+Chọn công việc cấp chi tiết trong WBS, Hôm nay hoặc Gantt, bấm **Cập nhật công việc**, kéo thanh **Hoàn thành (%)** từ 0 đến 100 rồi chọn **Lưu trên thiết bị**. Mở lại bản đã lưu qua biểu tượng Lịch sử dự án. Các sửa đổi cục bộ lưu trong trình duyệt. Muốn cả nhóm thấy thay đổi, mở cùng tệp từ Drive và thực hiện cập nhật ở bản dùng chung.
 
 Sau khi triển khai phiên bản mới, nếu app đã cài hiển thị **App update available** hoặc **Tải phiên bản mới**, chọn cập nhật. Đóng toàn bộ cửa sổ SitePlan và mở lại từ đúng địa chỉ Vercel nếu vẫn thấy giao diện cũ.
 

@@ -603,9 +603,13 @@
       <label class="block text-sm font-semibold">Tên công việc
         <input id="progressTaskName" class="field-button mt-1 block w-full text-base" maxlength="180" required />
       </label>
-      <label class="block text-sm font-semibold">Hoàn thành (%)
-        <input id="progressPercent" class="field-button mt-1 block w-full text-base" type="number" min="0" max="100" step="1" required />
-      </label>
+      <div>
+        <div class="flex items-center justify-between gap-2">
+          <label for="progressPercent" class="text-sm font-semibold">Hoàn thành (%)</label>
+          <span id="progressPercentValue" class="progress-percent-value" aria-hidden="true">0%</span>
+        </div>
+        <input id="progressPercent" class="progress-percent-slider" type="range" min="0" max="100" step="1" value="0" />
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <label class="min-w-0 text-sm font-semibold">Bắt đầu<input id="progressStart" class="field-button mt-1 block w-full text-base" type="date" /></label>
         <label class="min-w-0 text-sm font-semibold">Kết thúc<input id="progressFinish" class="field-button mt-1 block w-full text-base" type="date" /></label>

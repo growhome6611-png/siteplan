@@ -60,6 +60,19 @@
   color: var(--field-accent);
 }
 .field-button:disabled { opacity: .5; }
+.progress-percent-slider {
+  display: block;
+  width: 100%;
+  height: 44px;
+  accent-color: var(--field-accent);
+  cursor: pointer;
+}
+.progress-percent-value {
+  color: var(--field-accent);
+  font-size: .9rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
 #todayArea { font-size: 1rem; }
 .field-task {
   display: grid;
