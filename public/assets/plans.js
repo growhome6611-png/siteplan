@@ -13,6 +13,16 @@ const planPeriods = {
 let planPeriod = 'this-week';
 let namedDeadline = '';
 let planOutlineKey = '';
+const estimatedDelayKey = 'siteplan_show_estimated_delay_v1';
+const estimatedDelayControl = fieldEl('showEstimatedDelay');
+try {
+  estimatedDelayControl.checked = localStorage.getItem(estimatedDelayKey) !== '0';
+} catch {}
+
+estimatedDelayControl.addEventListener('change', () => {
+  try { localStorage.setItem(estimatedDelayKey, estimatedDelayControl.checked ? '1' : '0'); } catch {}
+  renderAll();
+});
 
 function constructionToday(now = new Date()) {
   const { year, month, day } = Object.fromEntries(projectCalendar.formatToParts(now).map(({ type, value }) => [type, value]));
@@ -55,6 +65,7 @@ function plannedProgress(task, start, finish, targetDay) {
 function taskDelay(task, today) {
   const overdue = overdueDays(task, today);
   if (overdue) return { days: overdue, overdue: true };
+  if (!estimatedDelayControl.checked) return null;
   const actual = Math.max(0, Number(task.percentComplete) || 0);
   if (actual >= 100 || task.hasChildren || task.summary || task.milestone || task.duration === 0) return null;
   const start = scheduleDay(task.start);
@@ -76,7 +87,10 @@ function taskDelayLabel(delay) {
   return ui('Chậm ước tính') + ' ' + (delay.days ? '≈' : '<') + number + ' ' + ui('ngày');
 }
 
-const delayRule = ui('Số ngày chậm tính tại ngày lập theo ngày lịch. Trễ hạn tính từ ngày kết thúc. Chậm ước tính quy đổi phần % còn thiếu so với kế hoạch hôm nay ra số ngày.');
+function delayRule() {
+  if (!estimatedDelayControl.checked) return ui('Số ngày trễ hạn tính từ ngày kết thúc đến ngày lập theo ngày lịch.');
+  return ui('Số ngày chậm tính tại ngày lập theo ngày lịch. Trễ hạn tính từ ngày kết thúc. Chậm ước tính quy đổi phần % còn thiếu so với kế hoạch hôm nay ra số ngày.');
+}
 
 function plannedProgressText(value) {
   return value == null ? '—' : planPercentLabel.format(value);
@@ -228,7 +242,7 @@ function renderPlan(project) {
   fieldEl('planCurrentTitle').textContent = plan.title;
   fieldEl('planLunarNewYear').disabled = scheduleDay('2027-02-06') <= plan.today;
   fieldEl('planSummary').textContent = plan.periodText + ' · ' + rows.length + ui(' công việc');
-  fieldEl('planRule').textContent = plan.rule + ' ' + delayRule;
+  fieldEl('planRule').textContent = plan.rule + ' ' + delayRule();
   fieldEl('planTargetDateWrap').classList.toggle('hidden', fieldEl('planTarget').value !== 'custom');
   fieldEl('planTargetSummary').textContent = plan.targetDay === null
     ? ui('Chọn ngày để tính % phải đạt.')
@@ -267,7 +281,7 @@ function printPlanMarkup(project, plan) {
       <div><dt>Mốc tính %</dt><dd>${planDate(plan.targetDay)}</dd></div>
       <div class="plan-source"><dt>Nguồn tiến độ</dt><dd>${escapeHTML(versionLabel(project))}</dd></div>
     </dl>
-    <p class="plan-print-rule">${escapeHTML(plan.rule)} ${escapeHTML(planTargetRule)} ${escapeHTML(delayRule)}</p>
+    <p class="plan-print-rule">${escapeHTML(plan.rule)} ${escapeHTML(planTargetRule)} ${escapeHTML(delayRule())}</p>
     <div class="plan-table-scroll"><table class="plan-print-table">
       <colgroup><col style="width:5%"><col style="width:9%"><col style="width:32%"><col style="width:11%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:14%"></colgroup>
       <thead><tr><th>STT</th><th>WBS</th><th>Công việc / Hạng mục</th><th>Bắt đầu</th><th>Kết thúc</th><th class="plan-print-percent"><span>Thực tế</span><span>%</span></th><th class="plan-print-percent"><span>Phải đạt</span><span>%</span></th><th>Trạng thái</th></tr></thead>
