@@ -336,8 +336,27 @@
           <button type="button" class="field-button" data-plan="next-week" aria-pressed="false">Tuần sau</button>
           <button type="button" class="field-button" data-plan="this-month" aria-pressed="false">Tháng này</button>
           <button type="button" class="field-button" data-plan="next-month" aria-pressed="false">Tháng sau</button>
+          <button type="button" class="field-button" data-plan="all" aria-pressed="false">Toàn dự án</button>
           <button type="button" class="field-button" data-plan="deadline" aria-pressed="false">Trước ngày…</button>
         </div>
+        <div class="plan-filters mt-3">
+          <label for="planTarget" class="text-sm font-semibold">Mốc tính % phải đạt
+            <select id="planTarget" class="field-button mt-1 block w-full">
+              <option value="period">Theo kỳ đang xem</option>
+              <option value="today">Hôm nay</option>
+              <option value="this-week">Cuối tuần này</option>
+              <option value="next-week">Cuối tuần sau</option>
+              <option value="this-month">Cuối tháng này</option>
+              <option value="next-month">Cuối tháng sau</option>
+              <option value="year-end">Cuối năm nay</option>
+              <option value="custom">Ngày tùy chọn</option>
+            </select>
+          </label>
+          <label for="planTargetDate" id="planTargetDateWrap" class="hidden text-sm font-semibold">Ngày tùy chọn
+            <input type="date" id="planTargetDate" class="field-button mt-1 block" />
+          </label>
+        </div>
+        <p id="planTargetSummary" class="mt-2 text-xs" role="status"></p>
         <div id="planDeadlineControls" class="hidden mt-3 flex flex-wrap items-end gap-2">
           <label for="planDeadline" class="text-sm font-semibold">Mốc ngày
             <input type="date" id="planDeadline" class="field-button block" />
@@ -690,7 +709,7 @@
   <dialog id="chartPrintDialog" aria-labelledby="chartPrintTitle" class="field-dialog">
     <div class="chart-print-controls">
       <h2 id="chartPrintTitle" class="text-lg font-extrabold">Xuất bảng & Gantt ra PDF</h2>
-      <p class="mt-1 text-sm">Chọn khoảng thời gian. PDF theo các công việc đang hiển thị trong bảng, chia trang theo thời gian và số dòng.</p>
+      <p class="mt-1 text-sm">Chọn khoảng in và tỷ lệ thời gian. Chế độ vừa chiều ngang giữ trọn khoảng ngày trên mọi trang PDF.</p>
       <form id="chartPrintForm" class="mt-3 flex flex-wrap items-end gap-2">
         <label class="text-sm font-semibold">Khổ giấy
           <select id="chartPrintSize" class="field-button block">
@@ -698,8 +717,15 @@
             <option value="A4">A4</option>
           </select>
         </label>
-        <label class="text-sm font-semibold">Từ ngày<input id="chartPrintFrom" type="date" class="field-button block" required /></label>
-        <label class="text-sm font-semibold">Đến ngày<input id="chartPrintTo" type="date" class="field-button block" required /></label>
+        <label class="text-sm font-semibold">Tỷ lệ in
+          <select id="chartPrintScale" class="field-button block">
+            <option value="fit">Vừa chiều ngang (theo tháng)</option>
+            <option value="week">Chi tiết theo tuần</option>
+            <option value="day">Chi tiết theo ngày</option>
+          </select>
+        </label>
+        <label class="text-sm font-semibold">Ngày bắt đầu in<input id="chartPrintFrom" type="date" class="field-button block" required /></label>
+        <label class="text-sm font-semibold">Ngày kết thúc in<input id="chartPrintTo" type="date" class="field-button block" required /></label>
         <button type="submit" class="field-button">In / Lưu PDF</button>
       </form>
       <p id="chartPrintStatus" class="mt-2 text-sm" role="status"></p>

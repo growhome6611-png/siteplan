@@ -526,33 +526,48 @@ function dateInputValue(day) {
 }
 
 const ganttPaper = {
-  A3: { timeline: 236, rowHeight: 6.1, rows: 40, days: { day: 35, week: 84, month: 182 } },
-  A4: { timeline: 164, rowHeight: 5.5, rows: 30, days: { day: 28, week: 56, month: 140 } }
+  A3: { timeline: 236, rowHeight: 7.4, rows: 33, days: { day: 35, week: 84 } },
+  A4: { timeline: 147, rowHeight: 6.5, rows: 25, days: { day: 28, week: 56 } }
 };
 
-function ganttPrintAxis(first, last, zoom, offset) {
+const printMonthLabels = [false, true].map(compact => new Intl.DateTimeFormat(siteplanLocale, {
+  timeZone: 'UTC', month: 'numeric', year: compact ? '2-digit' : 'numeric'
+}));
+
+function ganttPrintAxis(first, last, zoom, offset, width) {
   const months = [];
+  const ticks = [];
   const date = new Date(first * DAY_MS);
+  const fit = zoom === 'fit';
+  const columns = Math.max(1, Math.floor(width / 12));
+  const periods = (last - first + 1) / 30;
+  const monthsPerColumn = !fit || periods <= columns ? 1 : periods <= columns * 3 ? 3
+    : Math.ceil(periods / (columns * 12)) * 12;
   date.setUTCDate(1);
+  if (monthsPerColumn >= 3) date.setUTCMonth(Math.floor(date.getUTCMonth() / monthsPerColumn) * monthsPerColumn);
   while (date.valueOf() / DAY_MS <= last) {
     const start = Math.max(first, date.valueOf() / DAY_MS);
-    const label = monthLabel.format(date);
-    date.setUTCMonth(date.getUTCMonth() + 1);
+    const label = monthsPerColumn >= 12 ? String(date.getUTCFullYear())
+      : monthsPerColumn === 3 ? `Q${1 + Math.floor(date.getUTCMonth() / 3)} ${date.getUTCFullYear()}`
+      : fit ? printMonthLabels[Number(width < 200)].format(date) : monthLabel.format(date);
+    date.setUTCMonth(date.getUTCMonth() + monthsPerColumn);
     const end = Math.min(last + 1, date.valueOf() / DAY_MS);
     months.push(`<span style="left:${offset(start)}%;width:${offset(end) - offset(start)}%">${escapeHTML(label)}</span>`);
+    if (fit) ticks.push({ left: offset(start), label: '' });
   }
-  const ticks = [];
-  const step = zoom === 'day' ? 1 : zoom === 'week' ? 7 : 14;
-  for (let day = first, index = 0; day <= last; day += step, index++) {
-    const label = zoom === 'day' ? shortDay(day).slice(0, 2) : shortDay(day);
-    ticks.push({ left: offset(day), label: zoom === 'day' && index % 2 ? '' : label });
+  if (!fit) {
+    const step = zoom === 'day' ? 1 : 7;
+    for (let day = first, index = 0; day <= last; day += step, index++) {
+      const label = zoom === 'day' ? shortDay(day).slice(0, 2) : shortDay(day);
+      ticks.push({ left: offset(day), label: zoom === 'day' && index % 2 ? '' : label });
+    }
   }
   return { months, ticks };
 }
 
-function makeGanttPrintPages(project, rows, first, last, size = 'A3', zoom = AppState.ganttZoom) {
+function makeGanttPrintPages(project, rows, first, last, size = 'A3', zoom = 'fit') {
   const paper = ganttPaper[size];
-  const sectionDays = paper.days[zoom];
+  const sectionDays = zoom === 'fit' ? Math.max(1, last - first + 1) : paper.days[zoom];
   const sections = [];
   for (let start = first; start <= last; start += sectionDays) {
     const end = Math.min(start + sectionDays - 1, last);
@@ -569,8 +584,10 @@ function makeGanttPrintPages(project, rows, first, last, size = 'A3', zoom = App
   return sections.flatMap(({ start, end, dated }) => {
     const days = end - start + 1;
     const offset = value => (value - start) * 100 / days;
-    const { months, ticks } = ganttPrintAxis(start, end, zoom, offset);
-    const tickMarks = ticks.map(tick => `<span style="left:${tick.left}%">${tick.label}</span>`).join('');
+    const { months, ticks } = ganttPrintAxis(start, end, zoom, offset, paper.timeline);
+    const tickMarks = zoom === 'fit'
+      ? `<div class="print-gantt-endpoints"><strong>${planDate(start)}</strong><strong>${planDate(end)}</strong></div>`
+      : ticks.map(tick => `<span style="left:${tick.left}%">${tick.label}</span>`).join('');
     const grid = ticks.map(tick => `<i style="left:${tick.left}%"></i>`).join('');
     const now = today >= start && today <= end ? `<i class="print-gantt-today" style="left:${offset(today)}%"></i>` : '';
     const parts = [];
@@ -615,7 +632,7 @@ function makeGanttPrintPages(project, rows, first, last, size = 'A3', zoom = App
       }).join('');
       const arrows = chartArrows(sheet, bars, paper.timeline, paper.rowHeight * sheet.length,
         { print: true, marker: 'printArrow' + (page + 1), inset: 2.5, bend: 2, linkVisible });
-      parts.push(uiTemplate`<section class="print-gantt-page" style="--print-row:${paper.rowHeight}mm">
+      parts.push(uiTemplate`<section class="print-gantt-page${size === 'A4' ? ' print-gantt-a4' : ''}" style="--print-row:${paper.rowHeight}mm">
         <h2>Bảng & Gantt · ${escapeHTML(project.name)}</h2>
         <p>${escapeHTML(versionLabel(project))} · ${planDate(start)} – ${planDate(end)} · Trang ${++page}/${pages}</p>
         <div class="print-gantt-row print-gantt-head"><span>Nội dung công việc</span><span>Bắt đầu</span><span>Thời lượng</span><span>Kết thúc</span>
@@ -681,9 +698,8 @@ fieldEl('chartPrintForm').addEventListener('submit', (event) => {
   try {
     if (from === null || to === null || from > to) throw new Error(ui('Hãy chọn khoảng ngày hợp lệ.'));
     const size = fieldEl('chartPrintSize').value === 'A4' ? 'A4' : 'A3';
-    const markup = makeGanttPrintPages(
-      AppState.currentProject, chartOrigin.rows, Math.max(from, chartOrigin.minDate), Math.min(to, chartOrigin.maxDate), size
-    );
+    const scale = fieldEl('chartPrintScale').value;
+    const markup = makeGanttPrintPages(AppState.currentProject, chartOrigin.rows, from, to, size, scale);
     printSchedule('gantt', markup, size);
   } catch (error) {
     status.textContent = error.message;
