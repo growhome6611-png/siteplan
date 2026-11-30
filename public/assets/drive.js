@@ -5,6 +5,7 @@
   const folderMime = 'application/vnd.google-apps.folder';
   const filePattern = /\.(mpp|xml|xlsx?|csv)$/i;
   const storageKey = 'siteplan_drive_folder';
+  const latestStorageKey = 'siteplan_drive_latest_folder';
   const el = (id) => document.getElementById(id);
   const dialog = el('driveDialog');
   const folderInput = el('driveFolder');
@@ -21,11 +22,21 @@
   const search = new URLSearchParams(location.search);
   const sharedFolder = search.get('folder');
   const sharedKey = search.get('resourcekey');
+  const driveFields = 'id,name,mimeType,modifiedTime,resourceKey,size,md5Checksum,version,capabilities(canDownload)';
+  let pendingUpdate;
+  let updateCheck;
   let rememberedFolder = '';
-  try { rememberedFolder = localStorage.getItem(storageKey) || ''; } catch {}
-  folderInput.value = idPattern.test(sharedFolder || '') 
+  let rememberedLatest = '';
+  try {
+    rememberedFolder = localStorage.getItem(storageKey) || '';
+    rememberedLatest = localStorage.getItem(latestStorageKey) || '';
+  } catch {}
+  const hasSharedFolder = idPattern.test(sharedFolder || '');
+  const autoOpenLatest = hasSharedFolder ? search.get('latest') === '1' : Boolean(rememberedLatest);
+  folderInput.value = hasSharedFolder
     ? folderLink({ id: sharedFolder, key: idPattern.test(sharedKey || '') ? sharedKey : '' })
-    : config.defaultFolder || rememberedFolder;
+    : rememberedLatest || rememberedFolder || config.defaultFolder || '';
+  let launchLatest = autoOpenLatest;
 
   function folderLink(folder) {
     const url = new URL('https://drive.google.com/drive/folders/' + folder.id);
@@ -60,6 +71,7 @@
     el('driveDisconnect').classList.toggle('hidden', !connected);
     el('driveRefresh').classList.toggle('hidden', !connected || !trail.length);
     el('driveCopy').classList.toggle('hidden', !connected || !trail.length);
+    el('driveCopyLatest').classList.toggle('hidden', !connected || !trail.length);
     el('driveListButton').disabled = !config.googleClientId;
     el('driveLocation').hidden = !connected || !trail.length;
     el('driveUp').hidden = trail.length < 2;
@@ -70,6 +82,8 @@
     action?.abort();
     action = null;
     apiSession = null;
+    updateCheck?.abort();
+    pendingUpdate = null;
     clearTimeout(expiryTimer);
     pendingCredential = false;
     trail = [];
@@ -161,7 +175,7 @@
       if (error.status === 401) return handleError(error);
     }
     if (apiSession === session && folderInput.value.trim()) {
-      await openRoot();
+      await openRoot(launchLatest);
     } else if (apiSession === session) {
       message('Dán link thư mục tiến độ đã được chia sẻ cho tài khoản này.');
     }
@@ -203,55 +217,67 @@
     dialog.removeAttribute('aria-busy');
   }
 
-  async function openRoot() {
+  async function openRoot(latest = false) {
     try {
       const root = readFolder(folderInput.value);
       if (!apiSession) return requestSignIn();
-      await showFolder([root]);
+      await showFolder([root], latest);
     } catch (error) {
       handleError(error);
     }
   }
 
-  async function showFolder(path) {
-    const request = startAction();
+  async function readFolderFiles(path, signal) {
     const folder = path.at(-1);
     const options = { supportsAllDrives: 'true' };
     const folderParams = { ...options, fields: 'id,name,mimeType,driveId,trashed,resourceKey' };
+    const metadata = await (await driveFetch('files/' + folder.id, folderParams, path, signal)).json();
+    if (metadata.mimeType !== folderMime || metadata.trashed) {
+      throw new Error('Link này không trỏ tới thư mục Google Drive đang sử dụng.');
+    }
+    const resolvedPath = [...path.slice(0, -1), { id: folder.id, key: metadata.resourceKey || folder.key }];
+    const params = {
+      ...options,
+      includeItemsFromAllDrives: 'true',
+      q: "'" + folder.id + "' in parents and trashed = false",
+      fields: 'nextPageToken,files(' + driveFields + ')',
+      pageSize: '1000',
+      corpora: metadata.driveId ? 'drive' : 'user'
+    };
+    if (metadata.driveId) params.driveId = metadata.driveId;
+    const items = [];
+    do {
+      const data = await (await driveFetch('files', params, resolvedPath, signal)).json();
+      items.push(...(data.files || []).filter((file) => file.mimeType === folderMime || filePattern.test(file.name)));
+      params.pageToken = data.nextPageToken;
+    } while (params.pageToken);
+    items.sort((a, b) => {
+      if (a.mimeType === folderMime && b.mimeType !== folderMime) return -1;
+      if (b.mimeType === folderMime && a.mimeType !== folderMime) return 1;
+      return (b.modifiedTime || '').localeCompare(a.modifiedTime || '')
+        || a.name.localeCompare(b.name, 'vi') || a.id.localeCompare(b.id);
+    });
+    return { items, path: resolvedPath, name: metadata.name };
+  }
+
+  async function showFolder(path, latest = false) {
+    const request = startAction();
     message('Đang tải danh sách tiến độ…');
     fileList.replaceChildren();
     try {
-      const metadata = await (await driveFetch('files/' + folder.id, folderParams, path, request.signal)).json();
-      if (metadata.mimeType !== folderMime || metadata.trashed) {
-        throw new Error('Link này không trỏ tới thư mục Google Drive đang sử dụng.');
-      }
-      const ref = { id: folder.id, key: metadata.resourceKey || folder.key };
-      const resolvedPath = [...path.slice(0, -1), ref];
-      const params = {
-        ...options,
-        includeItemsFromAllDrives: 'true',
-        q: "'" + folder.id + "' in parents and trashed = false",
-        fields: 'nextPageToken,files(id,name,mimeType,modifiedTime,resourceKey,size,capabilities(canDownload))',
-        pageSize: '1000',
-        corpora: metadata.driveId ? 'drive' : 'user'
-      };
-      if (metadata.driveId) params.driveId = metadata.driveId;
-      const items = [];
-      do {
-        const data = await (await driveFetch('files', params, resolvedPath, request.signal)).json();
-        items.push(...(data.files || []).filter((file) => file.mimeType === folderMime || filePattern.test(file.name)));
-        params.pageToken = data.nextPageToken;
-      } while (params.pageToken);
+      const folder = await readFolderFiles(path, request.signal);
       if (request.signal.aborted) return;
-      trail = resolvedPath;
-      folderName = metadata.name;
+      trail = folder.path;
+      folderName = folder.name;
       const rootUrl = folderLink(trail[0]);
       try { localStorage.setItem(storageKey, rootUrl); } catch {}
       folderInput.value = rootUrl;
-      renderFiles(items);
-      const count = items.filter((file) => file.mimeType !== folderMime).length;
-      message(count ? count + ' tệp tiến độ • Bản cập nhật mới nhất ở trên' : 'Thư mục này chưa có tệp tiến độ.');
+      renderFiles(folder.items);
+      const files = folder.items.filter((file) => file.mimeType !== folderMime);
+      message(files.length ? files.length + ' tệp tiến độ • Bản cập nhật mới nhất ở trên' : 'Thư mục này chưa có tệp tiến độ.');
       updateControls();
+      if (latest && files.length) await openDriveFile(files[0], trail, true);
+      else checkForUpdate();
     } catch (error) {
       if (!request.signal.aborted) handleError(error);
     } finally {
@@ -260,12 +286,7 @@
   }
 
   function renderFiles(items) {
-    const sorted = items.sort((a, b) => {
-      if (a.mimeType === folderMime && b.mimeType !== folderMime) return -1;
-      if (b.mimeType === folderMime && a.mimeType !== folderMime) return 1;
-      return (b.modifiedTime || '').localeCompare(a.modifiedTime || '') || a.name.localeCompare(b.name, 'vi');
-    });
-    const rows = sorted.map((file) => {
+    const rows = items.map((file) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
@@ -289,7 +310,7 @@
     fileList.replaceChildren(...rows);
   }
 
-  async function openDriveFile(file) {
+  async function openDriveFile(file, path = trail, latest = false) {
     if (file.capabilities?.canDownload === false) {
       message('Chủ sở hữu đã giới hạn quyền tải xuống của tệp này.');
       return;
@@ -298,20 +319,29 @@
       message('Tệp vượt quá giới hạn 30 MB. Hãy mở tệp tiến độ nhỏ hơn.');
       return;
     }
+    updateCheck?.abort();
     const request = startAction();
     message('Đang mở ' + file.name + '…');
     try {
       const ref = { id: file.id, key: file.resourceKey };
-      const response = await driveFetch('files/' + file.id, { supportsAllDrives: 'true', alt: 'media' }, [...trail, ref], request.signal);
+      const response = await driveFetch('files/' + file.id, { supportsAllDrives: 'true', alt: 'media' }, [...path, ref], request.signal);
       const blob = await response.blob();
       const project = await readSchedule(new File([blob], file.name), request.signal);
       if (request.signal.aborted) return;
       project.drive = true;
+      project.driveRef = { file, path, latest };
+      project.fileName = file.name;
+      pendingUpdate = null;
+      launchLatest = latest;
+      try {
+        if (latest) localStorage.setItem(latestStorageKey, folderLink(path.at(-1)));
+        else localStorage.removeItem(latestStorageKey);
+      } catch {}
       project.updatedAt = file.modifiedTime || project.updatedAt;
       project.sourceType += ' · Google Drive';
       await loadProjectIntoApp(project, false);
       if (request.signal.aborted) return;
-      dialog.close();
+      if (dialog.open) dialog.close();
       showToast('Đã mở ' + file.name, 'success');
       message('');
     } catch (error) {
@@ -342,27 +372,86 @@
   });
   el('driveFolderForm').addEventListener('submit', (event) => {
     event.preventDefault();
+    launchLatest = false;
     openRoot();
   });
   el('driveRefresh').addEventListener('click', () => showFolder(trail));
   el('driveUp').addEventListener('click', () => showFolder(trail.slice(0, -1)));
-  el('driveCopy').addEventListener('click', async () => {
+  function openProjectFolder() {
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function sameVersion(a, b) {
+    if (a.id !== b.id) return false;
+    if (a.md5Checksum && b.md5Checksum) return a.md5Checksum === b.md5Checksum;
+    return a.modifiedTime === b.modifiedTime && a.version === b.version;
+  }
+
+  async function checkForUpdate() {
+    const project = AppState.currentProject;
+    const ref = project?.driveRef;
+    if (!apiSession || !ref || updateCheck || document.hidden || !navigator.onLine) return;
+    const request = updateCheck = new AbortController();
+    try {
+      let candidate;
+      let path = ref.path;
+      if (ref.latest) {
+        const folder = await readFolderFiles(path, request.signal);
+        candidate = folder.items.find((file) => file.mimeType !== folderMime);
+        path = folder.path;
+      } else {
+        const { id, resourceKey: key } = ref.file;
+        const fields = driveFields + ',trashed';
+        candidate = await (await driveFetch('files/' + id, {
+          fields, supportsAllDrives: 'true'
+        }, [...path, { id, key }], request.signal)).json();
+        if (candidate.trashed) candidate = null;
+      }
+      if (request.signal.aborted || AppState.currentProject !== project) return;
+      pendingUpdate = candidate && !sameVersion(ref.file, candidate)
+        ? { project, file: candidate, path, latest: ref.latest } : null;
+      el('driveUpdateBadge').classList.toggle('hidden', !pendingUpdate);
+    } catch (error) {
+      if (!request.signal.aborted && error.status === 401) handleError(error);
+      if (!request.signal.aborted && [403, 404].includes(error.status) && AppState.currentProject === project) {
+        pendingUpdate = null;
+        el('driveUpdateBadge').classList.add('hidden');
+      }
+    } finally {
+      if (updateCheck === request) updateCheck = null;
+    }
+  }
+
+  async function copyFolderUrl(latest) {
     const current = trail.at(-1);
     if (!current) return;
     const url = new URL(location.origin + location.pathname);
     url.searchParams.set('folder', current.id);
     if (current.key) url.searchParams.set('resourcekey', current.key);
+    if (latest) url.searchParams.set('latest', '1');
     try {
       await navigator.clipboard.writeText(url.href);
-      message('Đã sao chép link. Người nhận cần được cấp quyền trên Drive.');
+      message(latest ? 'Đã sao chép link mở bản mới nhất. Dùng một thư mục riêng cho mỗi công trình.' : 'Đã sao chép link thư mục. Người nhận cần được cấp quyền trên Drive.');
     } catch {
       window.prompt('Sao chép link ứng dụng', url.href);
     }
+  }
+
+  el('driveCopy').addEventListener('click', () => copyFolderUrl(false));
+  el('driveCopyLatest').addEventListener('click', () => copyFolderUrl(true));
+  el('driveUpdateBadge').addEventListener('click', () => {
+    if (!pendingUpdate || pendingUpdate.project !== AppState.currentProject) return;
+    const { file, path, latest } = pendingUpdate;
+    openProjectFolder();
+    openDriveFile(file, path, latest);
   });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  window.addEventListener('online', checkForUpdate);
+  setInterval(checkForUpdate, 60000);
   dialog.addEventListener('close', () => {
     action?.abort();
     if (action) endAction(action);
   });
   updateControls();
-  if (config.googleClientId && idPattern.test(sharedFolder || '')) el('driveOpen').click();
+  if (config.googleClientId && (hasSharedFolder || autoOpenLatest)) el('driveOpen').click();
 })();

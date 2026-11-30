@@ -1,6 +1,8 @@
 import CFB from './cfb.js';
 import { openProject, openTable, fieldMapFor } from '../vendor/mpp/reader.js';
 import { readTasks } from '../vendor/mpp/tasks.js';
+import { readResources } from '../vendor/mpp/resources.js';
+import { readAssignments } from '../vendor/mpp/assignments.js';
 
 const relationTypes = {
   FINISH_FINISH: 'FF',
@@ -59,7 +61,32 @@ self.onmessage = ({ data: { buffer } }) => {
       hasChildren: false,
       parentUid: null
     }));
-    self.postMessage({ tasks });
+    const summary = allTasks.find((task) => task.id === 0 && !task.null);
+    const summaryTask = summary ? {
+      uid: 'project-summary',
+      id: '0',
+      summary: true,
+      start: summary.start,
+      finish: summary.finish,
+      duration: durationInDays(summary.duration, calendar),
+      percentComplete: Math.min(100, Math.max(0, summary.percentComplete || 0))
+    } : undefined;
+    let resources = [];
+    let assignments = [];
+    try {
+      const items = readResources(context, fieldMapFor(context, 'resource'), openTable(context, 'TBkndRsc'));
+      resources = items.filter((item) => item.name && item.id !== 0).map((item) => ({
+        uid: String(item.uid), name: item.name, type: item.type, group: item.group
+      }));
+      if (resources.length) {
+        assignments = readAssignments(context, fieldMapFor(context, 'assignment'), openTable(context, 'TBkndAssn'), allTasks, items)
+          .filter((item) => item.resourceUid != null)
+          .map((item) => ({ taskUid: String(item.taskUid), resourceUid: String(item.resourceUid) }));
+      }
+    } catch {
+      // Some MPP files omit optional resource or assignment tables.
+    }
+    self.postMessage({ tasks, summaryTask, resources, assignments });
   } catch (error) {
     self.postMessage({ error: error.code || 'corrupt' });
   }

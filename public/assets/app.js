@@ -2,7 +2,7 @@ const MAX_SCHEDULE_BYTES = 30 * 1024 * 1024;
 
 const AppState = {
   currentProject: null, // { id, name, updatedAt, sourceType, tasks: [] }
-  activeTab: 'list',    // 'list' | 'gantt'
+  activeTab: 'today',
   filter: 'all',        // 'all' | 'inprogress' | 'delayed' | 'critical' | 'completed'
   searchQuery: '',
   collapsedIds: new Set(),
@@ -292,14 +292,25 @@ function parseMSProjectXML(xmlText, fileName) {
 
   const minutesPerDay = Math.max(1, Number(getTagText(projectNode, 'MinutesPerDay')) || 480);
   const rawTasks = [];
+  let summaryTask;
   taskNodes.forEach((node) => {
     const uid = getTagText(node, 'UID');
     const id = getTagText(node, 'ID');
     const name = getTagText(node, 'Name');
     const outlineLevel = parseInt(getTagText(node, 'OutlineLevel') || '1', 10);
 
-    // Bỏ qua dòng 0 (Project Summary Task ẩn của MS Project nếu trùng tên hoặc outlineLevel === 0)
-    if (outlineLevel === 0 || id === '0' || !name && !getTagText(node, 'Start')) return;
+    if (outlineLevel === 0 || id === '0') {
+      const start = getTagText(node, 'Start');
+      const finish = getTagText(node, 'Finish');
+      const duration = getTagText(node, 'Duration');
+      summaryTask = {
+        uid: 'project-summary', id: '0', summary: true, start, finish,
+        duration: duration ? parseMSProjectDuration(duration, start, finish, minutesPerDay) : null,
+        percentComplete: Math.min(100, Math.max(0, Number(getTagText(node, 'PercentComplete')) || 0))
+      };
+      return;
+    }
+    if (!name && !getTagText(node, 'Start')) return;
 
     const wbs = getTagText(node, 'WBS') || getTagText(node, 'OutlineNumber') || id;
     const start = getTagText(node, 'Start');
@@ -346,11 +357,25 @@ function parseMSProjectXML(xmlText, fileName) {
 
   if (!rawTasks.length) throw new Error('Tệp XML không có công việc để hiển thị.');
   const structuredTasks = buildHierarchyFromOutline(rawTasks);
+  const resourceTypes = { 0: 'MATERIAL', 1: 'WORK', 2: 'COST' };
+  const resources = [...projectNode.querySelectorAll(':scope > Resources > Resource')].flatMap((node) => {
+    const uid = getTagText(node, 'UID');
+    const name = getTagText(node, 'Name');
+    return uid && name ? [{ uid, name, type: resourceTypes[getTagText(node, 'Type')], group: getTagText(node, 'Group') }] : [];
+  });
+  const assignments = [...projectNode.querySelectorAll(':scope > Assignments > Assignment')].map((node) => ({
+    taskUid: getTagText(node, 'TaskUID'),
+    resourceUid: getTagText(node, 'ResourceUID')
+  }));
   return {
     id: 'proj_' + Date.now(),
     name: rawTitle,
     updatedAt: new Date().toISOString(),
     sourceType: 'MS Project XML',
+    fileName,
+    summaryTask,
+    resources,
+    assignments,
     tasks: structuredTasks
   };
 }
@@ -473,6 +498,7 @@ function parseExcelWorkbook(arrayBuffer, fileName) {
     name: fileName.replace(/\.(xlsx|xls|csv)$/i, ''),
     updatedAt: new Date().toISOString(),
     sourceType: 'Excel / CSV',
+    fileName,
     tasks: structuredTasks
   };
 }
@@ -655,7 +681,9 @@ function renderProjectHeader() {
   if (!project) return;
 
   document.getElementById('projectTitle').textContent = project.name;
-  document.getElementById('projectMeta').textContent = `${project.sourceType} • ${formatDateFull(project.updatedAt)}`;
+  document.getElementById('projectMeta').textContent = project.drive
+    ? `${project.fileName} • Sửa trên Drive ${formatDateFull(project.updatedAt)}`
+    : `${project.sourceType} • ${formatDateFull(project.updatedAt)}`;
   const criticalChip = document.querySelector('[data-filter=critical]');
   criticalChip.disabled = project.sourceType.startsWith('MS Project MPP');
   criticalChip.classList.toggle('opacity-50', criticalChip.disabled);
@@ -703,21 +731,36 @@ function renderProjectHeader() {
 }
 
 function renderAll() {
-  if (!AppState.currentProject) return;
+  const project = AppState.currentProject;
+  if (!project) return;
   renderProjectHeader();
   updateFilterCounts();
-
-  const visibleTasks = getFilteredTasks();
-
-  if (AppState.activeTab === 'list') {
-    document.getElementById('listViewSection').classList.remove('hidden');
-    document.getElementById('ganttViewSection').classList.add('hidden');
-    renderWBSList(visibleTasks);
-  } else {
-    document.getElementById('listViewSection').classList.add('hidden');
-    document.getElementById('ganttViewSection').classList.remove('hidden');
-    renderGanttChart(visibleTasks);
+  const tab = AppState.activeTab;
+  document.getElementById('filterSection').classList.toggle('hidden', tab === 'today' || tab === 'resources');
+  for (const [key, section, button] of [
+    ['today', 'todaySection', 'tabTodayBtn'],
+    ['list', 'listViewSection', 'tabListBtn'],
+    ['gantt', 'ganttViewSection', 'tabGanttBtn'],
+    ['resources', 'resourcesSection', 'tabResourcesBtn']
+  ]) {
+    document.getElementById(section).classList.toggle('hidden', tab !== key);
+    document.getElementById(button).setAttribute('aria-pressed', String(tab === key));
   }
+  for (const chip of document.querySelectorAll('.filter-chip')) {
+    const active = chip.dataset.filter === AppState.filter;
+    chip.classList.toggle('active', active);
+    chip.classList.toggle('bg-slate-900', active);
+    chip.classList.toggle('text-white', active);
+    chip.classList.toggle('dark:bg-blue-600', active);
+    chip.classList.toggle('bg-slate-100', !active);
+    chip.classList.toggle('text-slate-700', !active);
+    chip.classList.toggle('dark:bg-slate-800', !active);
+    chip.classList.toggle('dark:text-slate-300', !active);
+  }
+  if (tab === 'today') renderToday(project);
+  else if (tab === 'list') renderWBSList(getFilteredTasks());
+  else if (tab === 'resources') renderResources(project);
+  else renderGanttChart(getFilteredTasks());
 }
 
 /**
@@ -837,180 +880,6 @@ function renderWBSList(tasks) {
 /**
  * RENDER TAB 2: BIỂU ĐỒ GANTT THU GỌN CHO MOBILE
  */
-function renderGanttChart(tasks) {
-  const canvas = document.getElementById('ganttCanvas');
-  if (tasks.length === 0) {
-    canvas.innerHTML = `<div class="p-10 text-center text-xs text-slate-500">Không có dữ liệu hiển thị trên biểu đồ Gantt.</div>`;
-    return;
-  }
-
-  // Tìm khoảng thời gian min - max của các công việc đang hiển thị
-  let minTime = Infinity;
-  let maxTime = -Infinity;
-
-  tasks.forEach((t) => {
-    const s = parseFlexibleDate(t.start);
-    const f = parseFlexibleDate(t.finish);
-    if (s && s.getTime() < minTime) minTime = s.getTime();
-    if (f && f.getTime() > maxTime) maxTime = f.getTime();
-  });
-
-  if (!isFinite(minTime) || !isFinite(maxTime)) {
-    canvas.innerHTML = `<div class="p-10 text-center text-xs text-slate-500">Các công việc chưa có thông tin ngày Bắt đầu / Kết thúc hợp lệ.</div>`;
-    return;
-  }
-
-  // Mở rộng biên 3 ngày mỗi đầu cho thoáng biểu đồ
-  const dayMs = 24 * 60 * 60 * 1000;
-  const startDate = new Date(minTime - 3 * dayMs);
-  startDate.setHours(0, 0, 0, 0);
-  const endDate = new Date(maxTime + 4 * dayMs);
-  endDate.setHours(23, 59, 59, 999);
-
-  const totalDays = Math.max(7, Math.ceil((endDate - startDate) / dayMs));
-
-  // Độ rộng mỗi ngày theo mức Zoom
-  const pxPerDayMap = {
-    day: 32,
-    week: 14,
-    month: 5.5
-  };
-  const pxPerDay = pxPerDayMap[AppState.ganttZoom] || 14;
-  const timelineWidth = Math.max(320, Math.round(totalDays * pxPerDay));
-  const leftColWidth = window.innerWidth < 420 ? 138 : 185;
-
-  // Tạo các cột mốc thời gian trên trục X
-  const ticks = [];
-  const cursor = new Date(startDate);
-  while (cursor <= endDate) {
-    const offsetDays = (cursor - startDate) / dayMs;
-    const leftPx = Math.round(offsetDays * pxPerDay);
-    let label = '';
-    let showTick = false;
-
-    if (AppState.ganttZoom === 'day') {
-      showTick = true;
-      label = `${cursor.getDate()}/${cursor.getMonth() + 1}`;
-    } else if (AppState.ganttZoom === 'week') {
-      // Hiển thị ngày Thứ 2 hàng tuần
-      if (cursor.getDay() === 1 || offsetDays === 0) {
-        showTick = true;
-        label = `${String(cursor.getDate()).padStart(2, '0')}/${String(cursor.getMonth() + 1).padStart(2, '0')}`;
-      }
-    } else {
-      // Hiển thị ngày mùng 1 hàng tháng
-      if (cursor.getDate() === 1 || offsetDays === 0) {
-        showTick = true;
-        label = `T${cursor.getMonth() + 1}/${String(cursor.getFullYear()).slice(-2)}`;
-      }
-    }
-
-    if (showTick) {
-      ticks.push({ leftPx, label });
-    }
-    cursor.setDate(cursor.getDate() + 1);
-  }
-
-  // Vị trí đường kẻ "Hôm nay" (Today line)
-  const today = new Date();
-  const todayOffsetDays = (today - startDate) / dayMs;
-  const showTodayLine = todayOffsetDays >= 0 && todayOffsetDays <= totalDays;
-  const todayLeftPx = Math.round(todayOffsetDays * pxPerDay);
-
-  // Header trục thời gian
-  const headerHtml = `
-    <div class="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-800/90 sticky top-0 z-20" style="width: ${leftColWidth + timelineWidth}px">
-      <div style="width: ${leftColWidth}px" class="sticky left-0 z-30 bg-slate-100 dark:bg-slate-800 px-2.5 py-2 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700 shrink-0">
-        Hạng mục / WBS
-      </div>
-      <div class="relative h-8" style="width: ${timelineWidth}px">
-        ${ticks
-          .map(
-            (tk) => `
-            <div style="left: ${tk.leftPx}px" class="absolute top-0 bottom-0 border-l border-slate-300/70 dark:border-slate-700 pl-1 flex items-center text-[10px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              ${tk.label}
-            </div>`
-          )
-          .join('')}
-        ${
-          showTodayLine
-            ? `<div style="left: ${todayLeftPx}px" class="absolute top-0 bottom-0 w-0.5 bg-amber-500 z-10">
-                 <span class="bg-amber-500 text-white text-[9px] font-extrabold px-1 rounded-sm -ml-3">Nay</span>
-               </div>`
-            : ''
-        }
-      </div>
-    </div>
-  `;
-
-  // Các hàng công việc
-  const rowsHtml = tasks
-    .map((task) => {
-      const plannedStart = parseFlexibleDate(task.start);
-      const plannedFinish = parseFlexibleDate(task.finish);
-      const hasSchedule = plannedStart && plannedFinish && plannedFinish >= plannedStart;
-      const s = plannedStart || startDate;
-      const f = plannedFinish || s;
-      const startOffset = Math.max(0, (s - startDate) / dayMs);
-      const durationDays = Math.max(0.8, (f - s) / dayMs + 0.5);
-
-      const barLeft = Math.round(startOffset * pxPerDay);
-      const barWidth = Math.max(10, Math.round(durationDays * pxPerDay));
-
-      // Màu thanh Gantt: Đỏ cho đường găng, Xanh cho việc thường, đậm hơn ở phần đã hoàn thành
-      const baseBarClass = task.critical
-        ? 'bg-rose-200 dark:bg-rose-950/90 border border-rose-400 dark:border-rose-700'
-        : 'bg-blue-200 dark:bg-blue-950/90 border border-blue-400 dark:border-blue-700';
-
-      const fillBarClass = task.critical ? 'bg-rose-600' : 'bg-blue-600';
-
-      return `
-        <div data-uid="${escapeHTML(task.uid)}"
-             class="gantt-row flex items-center border-b border-slate-100 dark:border-slate-800/80 hover:bg-blue-50/40 dark:hover:bg-slate-800/40 cursor-pointer"
-             style="width: ${leftColWidth + timelineWidth}px; height: 38px;">
-          <!-- Cột tên công việc cố định bên trái -->
-          <div style="width: ${leftColWidth}px"
-               class="sticky left-0 z-10 h-full px-2.5 flex items-center gap-1.5 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shrink-0">
-            <span class="text-[10px] font-bold text-slate-400 shrink-0">${escapeHTML(task.wbs)}</span>
-            <span class="text-[11px] ${task.hasChildren ? 'font-extrabold text-slate-900 dark:text-white' : 'font-medium text-slate-700 dark:text-slate-300'} truncate">
-              ${escapeHTML(task.name)}
-            </span>
-          </div>
-
-          <!-- Vùng thanh tiến độ Gantt bên phải -->
-          <div class="relative h-full flex items-center" style="width: ${timelineWidth}px">
-            ${
-              showTodayLine
-                ? `<div style="left: ${todayLeftPx}px" class="absolute top-0 bottom-0 w-0.5 bg-amber-500/80 z-10 pointer-events-none"></div>`
-                : ''
-            }
-
-            ${hasSchedule ? (task.milestone
-              ? `<div style="left: ${barLeft}px" class="absolute h-3 w-3 rotate-45 ${fillBarClass}" title="Mốc tiến độ"></div>`
-              : `<div style="left: ${barLeft}px; width: ${barWidth}px"
-                       class="absolute h-4 rounded-md overflow-hidden ${baseBarClass} flex items-center">
-                    <div class="h-full ${fillBarClass}" style="width: ${task.percentComplete}%"></div>
-                  </div>
-                  <span style="left: ${barLeft + barWidth + 5}px"
-                        class="absolute text-[10px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                    ${task.percentComplete}%
-                  </span>`) : ''}
-          </div>
-        </div>
-      `;
-    })
-    .join('');
-
-  canvas.innerHTML = headerHtml + rowsHtml;
-
-  // Tự động cuộn tới gần vị trí đường "Hôm nay" nếu đang ở chế độ Ngày/Tuần
-  if (showTodayLine) {
-    const wrapper = document.getElementById('ganttWrapper');
-    const targetScroll = Math.max(0, todayLeftPx - (wrapper.clientWidth - leftColWidth) * 0.35);
-    wrapper.scrollLeft = targetScroll;
-  }
-}
-
 /**
  * =========================================================================
  * 8. BOTTOM SHEET CHI TIẾT CÔNG VIỆC & MODAL LỊCH SỬ DỰ ÁN
@@ -1036,6 +905,9 @@ function openTaskDetail(uid) {
   document.getElementById('detailSummaryBadge').classList.toggle('hidden', !task.hasChildren);
 
   // Hiển thị công việc tiền nhiệm (Predecessors)
+  const assigned = new Set((project.assignments || []).filter((entry) => entry.taskUid === uid).map((entry) => entry.resourceUid));
+  const resourceNames = (project.resources || []).filter((resource) => assigned.has(resource.uid)).map((resource) => resource.name);
+  document.getElementById('detailResources').textContent = resourceNames.join(', ') || 'Không có phân công đọc được từ tệp.';
   const predContainer = document.getElementById('detailPredecessors');
   if (task.predecessors && task.predecessors.length > 0) {
     predContainer.innerHTML = task.predecessors
@@ -1162,6 +1034,8 @@ function closeHistoryModal() {
  * =========================================================================
  */
 async function loadProjectIntoApp(project, saveToDB = true) {
+  clearFieldState();
+  document.getElementById('driveUpdateBadge').classList.add('hidden');
   AppState.currentProject = project;
   AppState.collapsedIds.clear();
   AppState.allCollapsed = false;
@@ -1170,14 +1044,6 @@ async function loadProjectIntoApp(project, saveToDB = true) {
   document.getElementById('searchInput').value = '';
   document.getElementById('clearSearchBtn').classList.add('hidden');
   document.getElementById('toggleExpandAllBtn').textContent = 'Thu gọn';
-
-  // Reset trạng thái active chip bộ lọc
-  document.querySelectorAll('.filter-chip').forEach((chip) => {
-    const isAll = chip.dataset.filter === 'all';
-    chip.className = isAll
-      ? 'filter-chip active px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-white dark:bg-blue-600 transition'
-      : 'filter-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 transition';
-  });
 
   if (saveToDB) {
     await ProjectDB.saveProject(project);
@@ -1201,7 +1067,12 @@ function parseMpp(buffer, signal) {
     signal?.addEventListener('abort', abort, { once: true });
     worker.onmessage = ({ data }) => {
       if (data.tasks?.length) {
-        finish(resolve, buildHierarchyFromOutline(data.tasks));
+        finish(resolve, {
+          tasks: buildHierarchyFromOutline(data.tasks),
+          summaryTask: data.summaryTask,
+          resources: data.resources,
+          assignments: data.assignments
+        });
         return;
       }
       const errors = {
@@ -1225,7 +1096,8 @@ async function readSchedule(file, signal) {
       name: file.name.replace(/\.mpp$/i, ''),
       updatedAt: new Date().toISOString(),
       sourceType: 'MS Project MPP',
-      tasks: await parseMpp(await file.arrayBuffer(), signal)
+      fileName: file.name,
+      ...await parseMpp(await file.arrayBuffer(), signal)
     };
   }
   if (name.endsWith('.xml')) {
@@ -1243,10 +1115,12 @@ async function readSchedule(file, signal) {
 function clearDriveProject() {
   if (!AppState.currentProject?.drive) return;
   AppState.currentProject = null;
-  for (const id of ['projectSummaryBar', 'filterSection', 'tabBar', 'listViewSection', 'ganttViewSection']) {
+  clearFieldState();
+  document.getElementById('driveUpdateBadge').classList.add('hidden');
+  for (const id of ['projectSummaryBar', 'filterSection', 'tabBar', 'listViewSection', 'ganttViewSection', 'todaySection', 'resourcesSection']) {
     document.getElementById(id).classList.add('hidden');
   }
-  for (const id of ['ganttCanvas', 'detailName', 'detailNotes', 'detailPredecessors']) {
+  for (const id of ['ganttCanvas', 'detailName', 'detailNotes', 'detailPredecessors', 'detailResources']) {
     document.getElementById(id).replaceChildren();
   }
   document.getElementById('taskListContainer').replaceChildren();
@@ -1383,33 +1257,6 @@ function bindEvents() {
     if (!chip) return;
     AppState.filter = chip.dataset.filter;
 
-    document.querySelectorAll('.filter-chip').forEach((btn) => {
-      const active = btn === chip;
-      btn.className = active
-        ? 'filter-chip active px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-white dark:bg-blue-600 transition'
-        : 'filter-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 transition';
-    });
-
-    renderAll();
-  });
-
-  // Chuyển Tab Danh sách WBS / Biểu đồ Gantt
-  const tabListBtn = document.getElementById('tabListBtn');
-  const tabGanttBtn = document.getElementById('tabGanttBtn');
-  const activeTabClasses = 'tab-btn flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 transition';
-  const inactiveTabClasses = 'tab-btn flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
-
-  tabListBtn.addEventListener('click', () => {
-    AppState.activeTab = 'list';
-    tabListBtn.className = activeTabClasses;
-    tabGanttBtn.className = inactiveTabClasses;
-    renderAll();
-  });
-
-  tabGanttBtn.addEventListener('click', () => {
-    AppState.activeTab = 'gantt';
-    tabGanttBtn.className = activeTabClasses;
-    tabListBtn.className = inactiveTabClasses;
     renderAll();
   });
 
@@ -1451,8 +1298,14 @@ function bindEvents() {
   // Tương tác chạm trên Biểu đồ Gantt để xem chi tiết
   document.getElementById('ganttCanvas').addEventListener('click', (e) => {
     const row = e.target.closest('.gantt-row');
-    if (row && row.dataset.uid) {
-      openTaskDetail(row.dataset.uid);
+    if (!row || row.hasAttribute('data-project-row')) return;
+    const uid = row.dataset.uid;
+    if (e.target.closest('[data-chart-toggle]')) {
+      if (AppState.collapsedIds.has(uid)) AppState.collapsedIds.delete(uid);
+      else AppState.collapsedIds.add(uid);
+      renderAll();
+    } else {
+      openTaskDetail(uid);
     }
   });
 
