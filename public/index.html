@@ -23,7 +23,7 @@
   <script defer src="/assets/gantt-layout.js"></script>
   <script defer src="/assets/plans.js"></script>
   <link rel="stylesheet" href="/assets/schedule.css" />
-  <style id="chartPrintSheet" media="not all">@page { size: A4 landscape; margin: 10mm; }</style>
+  <style id="chartPrintSheet" media="not all"></style>
   <script defer src="/assets/progress.js"></script>
   <script defer src="/assets/drive.js"></script>
   <style>
@@ -314,9 +314,14 @@
       </div>
       <div class="field-card flex flex-wrap items-center gap-2">
         <label for="todayArea" class="text-sm font-semibold">Hạng mục</label>
-        <select id="todayArea" class="field-button max-w-full"></select>
+        <select id="todayArea" class="field-button min-w-0 max-w-full"></select>
+        <label for="todayView" class="text-sm font-semibold">Kiểu xem</label>
+        <select id="todayView" class="field-button">
+          <option value="tree">Cây hạng mục</option>
+          <option value="list">Danh sách</option>
+        </select>
       </div>
-      <div id="todayGroups" class="grid gap-3 xl:grid-cols-3"></div>
+      <div id="todayGroups" class="grid gap-3"></div>
     </section>
 
     <section id="planSection" class="hidden space-y-3" aria-labelledby="planTitle">
@@ -687,6 +692,12 @@
       <h2 id="chartPrintTitle" class="text-lg font-extrabold">Xuất bảng & Gantt ra PDF</h2>
       <p class="mt-1 text-sm">Chọn khoảng thời gian. PDF theo các công việc đang hiển thị trong bảng, chia trang theo thời gian và số dòng.</p>
       <form id="chartPrintForm" class="mt-3 flex flex-wrap items-end gap-2">
+        <label class="text-sm font-semibold">Khổ giấy
+          <select id="chartPrintSize" class="field-button block">
+            <option value="A3">A3</option>
+            <option value="A4">A4</option>
+          </select>
+        </label>
         <label class="text-sm font-semibold">Từ ngày<input id="chartPrintFrom" type="date" class="field-button block" required /></label>
         <label class="text-sm font-semibold">Đến ngày<input id="chartPrintTo" type="date" class="field-button block" required /></label>
         <button type="submit" class="field-button">In / Lưu PDF</button>
@@ -694,7 +705,6 @@
       <p id="chartPrintStatus" class="mt-2 text-sm" role="status"></p>
       <form method="dialog" class="mt-3"><button type="submit" class="field-button">Đóng</button></form>
     </div>
-    <div id="chartPrintPages"></div>
   </dialog>
   <dialog id="planPrintDialog" aria-labelledby="planPrintTitle" class="field-dialog">
     <div id="planPrintContent" class="plan-print"></div>
@@ -720,5 +730,6 @@
     <form method="dialog" class="mt-4 text-right"><button type="submit" class="rounded-lg bg-blue-700 px-3 py-2 font-bold text-white">Đóng</button></form>
   </dialog>
 
+  <div id="printDocument"></div>
 </body>
 </html>

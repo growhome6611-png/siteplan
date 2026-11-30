@@ -52,15 +52,7 @@ function collectPlanTasks(project, options) {
       if (!range || start === null || finish === null || finish < start
         || finish < range.from || start > range.to || (finishBefore && finish > range.to)) continue;
     }
-    const ancestors = [];
-    const visited = new Set([task]);
-    let parent = byUid.get(String(task.parentUid));
-    while (parent && !visited.has(parent)) {
-      ancestors.push(parent);
-      visited.add(parent);
-      parent = byUid.get(String(parent.parentUid));
-    }
-    ancestors.reverse();
+    const ancestors = taskAncestors(task, byUid);
     if (options.area && !ancestors.some(ancestor => String(ancestor.uid) === options.area)) continue;
     const status = progress === 100 ? ui('Hoàn thành')
       : finish !== null && finish < options.today ? ui('Quá hạn')
@@ -69,6 +61,18 @@ function collectPlanTasks(project, options) {
     rows.push({ task, start, finish, progress, ancestors, status, carries });
   }
   return rows;
+}
+
+function taskAncestors(task, byUid) {
+  const ancestors = [];
+  const seen = new Set([task]);
+  let parent = byUid.get(String(task.parentUid));
+  while (parent && !seen.has(parent)) {
+    ancestors.push(parent);
+    seen.add(parent);
+    parent = byUid.get(String(parent.parentUid));
+  }
+  return ancestors.reverse();
 }
 
 function planOutline(rows) {
@@ -88,7 +92,7 @@ function planDepth(depth) {
   return Math.min(depth, 6);
 }
 
-function renderPlanOutline(nodes, closed, depth = 0) {
+function renderPlanOutline(nodes, closed, leaf = renderPlanLeaf, depth = 0) {
   return '<ul class="plan-task-list">' + [...nodes.values()].map(({ task, row, children }) => {
     const key = escapeHTML(task.uid);
     const indent = `style="--plan-depth:${planDepth(depth)}"`;
@@ -99,18 +103,23 @@ function renderPlanOutline(nodes, closed, depth = 0) {
             <span class="plan-wbs">${escapeHTML(task.wbs || '—')}</span>
             <strong>${escapeHTML(task.name)}</strong>
           </summary>
-          ${renderPlanOutline(children, closed, depth + 1)}
+          ${renderPlanOutline(children, closed, leaf, depth + 1)}
         </details>
       </li>`;
     }
-    return `<li class="plan-task-row" ${indent}>
+    return leaf(row, key, indent);
+  }).join('') + '</ul>';
+}
+
+function renderPlanLeaf(row, key, indent) {
+  const { task } = row;
+  return `<li class="plan-task-row" ${indent}>
       <button type="button" class="plan-task-link" data-plan-task="${key}">
         <strong>${escapeHTML(task.name)}</strong>
         <small>${escapeHTML(task.wbs || '—')} · ${planDate(row.start)} – ${planDate(row.finish)}</small>
       </button>
       <span class="plan-task-status"><strong>${row.progress}%</strong><small>${row.carries ? ui('Qua mốc') : row.status}</small></span>
     </li>`;
-  }).join('') + '</ul>';
 }
 
 function* planPrintOutline(nodes, depth = 0) {
@@ -242,6 +251,5 @@ fieldEl('planPrintOpen').addEventListener('click', () => {
   fieldEl('planPrintDialog').showModal();
 });
 fieldEl('planPrint').addEventListener('click', () => {
-  fieldEl('chartPrintSheet').media = 'print';
-  window.print();
+  printSchedule('plan', fieldEl('planPrintContent').innerHTML);
 });

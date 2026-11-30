@@ -192,28 +192,30 @@ function renderGanttChart(tasks) {
   fieldEl('chartToday').disabled = todayX === null;
 }
 
-function chartArrows(rows, bars, width, height) {
+function chartArrows(rows, bars, width, height, options = {}) {
+  const { marker = 'ganttArrow', inset = 7, bend = 11, print = false, linkVisible } = options;
   const paths = [];
   for (const { task } of rows) {
     const target = bars.get(task.uid);
     if (!target) continue;
     for (const relation of task.predecessors || []) {
       const source = bars.get(relation.uid);
-      if (!source || source === target) continue;
+      if (!source || source === target || (linkVisible && !linkVisible(task, relation))) continue;
       const type = relation.type || 'FS';
       const fromStart = type[0] === 'S';
       const toStart = type[1] !== 'F';
       const x1 = fromStart ? source.left : source.right;
       const x2 = toStart ? target.left : target.right;
-      const out = x1 + (fromStart ? -8 : 8);
-      const end = x2 + (toStart ? -7 : 7);
-      const bendY = target.y + (source.y < target.y ? -11 : 11);
-      paths.push(`<path d="M${x1},${source.y} H${out} V${bendY} H${end} V${target.y} H${x2}" marker-end="url(#ganttArrow)"></path>`);
+      const out = x1 + (fromStart ? -inset : inset);
+      const end = x2 + (toStart ? -inset : inset);
+      const bendY = target.y + (source.y < target.y ? -bend : bend);
+      paths.push(`<path d="M${x1},${source.y} H${out} V${bendY} H${end} V${target.y} H${x2}" marker-end="url(#${marker})"></path>`);
     }
   }
   if (!paths.length) return '';
-  return `<svg class="gantt-overlay gantt-relations" width="${width}" height="${height}" aria-hidden="true">
-    <defs><marker id="ganttArrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"></path></marker></defs>
+  const layout = print ? `viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"` : `width="${width}" height="${height}"`;
+  return `<svg class="${print ? 'print-gantt-arrows' : 'gantt-overlay gantt-relations'}" ${layout} aria-hidden="true">
+    <defs><marker id="${marker}" viewBox="0 0 8 8" markerWidth="${print ? 4 : 6}" markerHeight="${print ? 4 : 6}" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"></path></marker></defs>
     ${paths.join('')}</svg>`;
 }
 
@@ -245,9 +247,9 @@ const todayGroupDefs = [
 ];
 
 function getTodayRows(project) {
-  const today = scheduleDay(new Date());
-  const byUid = new Map(project.tasks.map((task) => [task.uid, task]));
-  const areas = project.tasks.filter((task) => !task.parentUid && (task.hasChildren || task.summary));
+  const today = constructionToday();
+  const byUid = new Map(project.tasks.map(task => [String(task.uid), task]));
+  const areas = project.tasks.filter(task => task.hasChildren || task.summary);
   const select = fieldEl('todayArea');
   const choice = AppState.todayArea;
   if (select.dataset.project !== project.id) {
@@ -258,13 +260,12 @@ function getTodayRows(project) {
   const groups = { active: [], due: [], late: [] };
   for (const task of project.tasks) {
     if (task.hasChildren || task.summary || task.percentComplete >= 100) continue;
-    let parent = task;
-    while (choice && parent && parent.uid !== choice) parent = byUid.get(parent.parentUid);
-    if (choice && !parent) continue;
+    const ancestors = taskAncestors(task, byUid);
+    if (choice && !ancestors.some(parent => String(parent.uid) === choice)) continue;
     const start = scheduleDay(task.start);
     const finish = scheduleDay(task.finish);
     if (finish === null || start !== null && finish < start) continue;
-    const row = { task, finish };
+    const row = { task, finish, ancestors };
     if (finish < today) groups.late.push(row);
     if (finish >= today && finish < today + 7) groups.due.push(row);
     if (start !== null && start <= today && finish >= today) groups.active.push(row);
@@ -273,18 +274,37 @@ function getTodayRows(project) {
   return groups;
 }
 
+let todayOutlineKey = '';
+const todayCollapsed = new Map();
+
+function renderTodayLeaf({ task, finish }, key, indent = '') {
+  return uiTemplate`<li class="${indent ? 'plan-task-row' : 'field-task'}" ${indent}>
+    <button class="${indent ? 'plan-task-link' : 'field-task-name'}" type="button" data-task-detail="${key}">
+      <strong>${escapeHTML(task.name)}</strong><small>${escapeHTML(task.wbs)} · Hạn ${shortDay(finish)} · ${task.percentComplete}%</small>
+    </button>
+    <button type="button" class="field-button" data-go-gantt="${key}" aria-label="${escapeHTML(ui('Xem Gantt:'))} ${escapeHTML(task.name)}">Gantt</button>
+  </li>`;
+}
+
 function renderToday(project) {
-  fieldEl('todayMeta').textContent = new Date().toLocaleDateString(siteplanLocale) + ui(' · Theo ngày và % hoàn thành trong bản đang xem');
+  fieldEl('todayMeta').textContent = planDate(constructionToday()) + ui(' · Theo ngày và % hoàn thành trong bản đang xem');
+  const container = fieldEl('todayGroups');
+  const tree = fieldEl('todayView').value === 'tree';
+  const outlineKey = JSON.stringify([project.id, AppState.todayArea]);
+  if (todayOutlineKey !== outlineKey) todayCollapsed.clear();
+  else for (const section of container.querySelectorAll('[data-today-group]')) {
+    if (section.querySelector('details')) todayCollapsed.set(section.dataset.todayGroup,
+      new Set([...section.querySelectorAll('details:not([open])')].map(group => group.dataset.planGroup)));
+  }
+  todayOutlineKey = outlineKey;
   const groups = getTodayRows(project);
-  fieldEl('todayGroups').innerHTML = todayGroupDefs.map(([key, label]) => {
+  container.classList.toggle('xl:grid-cols-3', !tree);
+  container.innerHTML = todayGroupDefs.map(([key, label]) => {
     const rows = groups[key];
-    const list = rows.map(({ task, finish }) => uiTemplate`<li class="field-task">
-      <button class="field-task-name" type="button" data-task-detail="${escapeHTML(task.uid)}">
-        <strong>${escapeHTML(task.name)}</strong><small>${escapeHTML(task.wbs)} · Hạn ${shortDay(finish)} · ${task.percentComplete}%</small>
-      </button>
-      <button type="button" class="field-button" data-go-gantt="${escapeHTML(task.uid)}" aria-label="${escapeHTML(ui('Xem Gantt:'))} ${escapeHTML(task.name)}">Gantt</button>
-    </li>`).join('');
-    return `<section class="field-card"><h3 class="mb-2 text-base font-extrabold">${label} (${rows.length})</h3>${list ? `<ul>${list}</ul>` : uiMarkup('<p class="text-sm">Không có công việc.</p>')}</section>`;
+    const list = !rows.length ? uiMarkup('<p class="text-sm">Không có công việc.</p>') : tree
+      ? renderPlanOutline(planOutline(rows), todayCollapsed.get(key) || new Set(), renderTodayLeaf)
+      : '<ul>' + rows.map(row => renderTodayLeaf(row, escapeHTML(row.task.uid))).join('') + '</ul>';
+    return `<section class="field-card" data-today-group="${key}"><h3 class="mb-2 text-base font-extrabold">${label} (${rows.length})</h3>${list}</section>`;
   }).join('');
 }
 
@@ -336,6 +356,8 @@ function compareSchedules(previous, current) {
 function clearFieldState() {
   toggleExpandedChart(false);
   AppState.todayArea = '';
+  todayOutlineKey = '';
+  todayCollapsed.clear();
   fieldEl('planArea').replaceChildren();
   delete fieldEl('planArea').dataset.project;
   AppState.chartFocus = '';
@@ -351,7 +373,7 @@ function clearFieldState() {
     const dialog = fieldEl(id);
     if (dialog.open) dialog.close();
   }
-  for (const id of ['compareCurrent', 'compareStatus', 'compareResults', 'reportContent', 'chartPrintPages', 'planPrintContent', 'planRows']) {
+  for (const id of ['compareCurrent', 'compareStatus', 'compareResults', 'reportContent', 'planPrintContent', 'planRows']) {
     fieldEl(id).replaceChildren();
   }
 }
@@ -383,6 +405,7 @@ fieldEl('todayArea').addEventListener('change', (event) => {
   AppState.todayArea = event.target.value;
   renderToday(AppState.currentProject);
 });
+fieldEl('todayView').addEventListener('change', () => renderToday(AppState.currentProject));
 fieldEl('todayGroups').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (button?.dataset.goGantt) goToGanttTask(button.dataset.goGantt);
@@ -502,52 +525,129 @@ function dateInputValue(day) {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-function makeGanttPrintPages(project, rows, first, last) {
-  const sectionDays = 56;
-  const linesPerPage = 13;
+const ganttPaper = {
+  A3: { timeline: 236, rowHeight: 6.1, rows: 40, days: { day: 35, week: 84, month: 182 } },
+  A4: { timeline: 164, rowHeight: 5.5, rows: 30, days: { day: 28, week: 56, month: 140 } }
+};
+
+function ganttPrintAxis(first, last, zoom, offset) {
+  const months = [];
+  const date = new Date(first * DAY_MS);
+  date.setUTCDate(1);
+  while (date.valueOf() / DAY_MS <= last) {
+    const start = Math.max(first, date.valueOf() / DAY_MS);
+    const label = monthLabel.format(date);
+    date.setUTCMonth(date.getUTCMonth() + 1);
+    const end = Math.min(last + 1, date.valueOf() / DAY_MS);
+    months.push(`<span style="left:${offset(start)}%;width:${offset(end) - offset(start)}%">${escapeHTML(label)}</span>`);
+  }
+  const ticks = [];
+  const step = zoom === 'day' ? 1 : zoom === 'week' ? 7 : 14;
+  for (let day = first, index = 0; day <= last; day += step, index++) {
+    const label = zoom === 'day' ? shortDay(day).slice(0, 2) : shortDay(day);
+    ticks.push({ left: offset(day), label: zoom === 'day' && index % 2 ? '' : label });
+  }
+  return { months, ticks };
+}
+
+function makeGanttPrintPages(project, rows, first, last, size = 'A3', zoom = AppState.ganttZoom) {
+  const paper = ganttPaper[size];
+  const sectionDays = paper.days[zoom];
   const sections = [];
   for (let start = first; start <= last; start += sectionDays) {
     const end = Math.min(start + sectionDays - 1, last);
-    const dated = rows.filter((row) => row.start !== null && row.finish !== null
+    const dated = rows.filter(row => row.start !== null && row.finish !== null
       && row.start <= end && row.finish >= start && row.start <= row.finish);
     if (dated.length) sections.push({ start, end, dated });
   }
-  const pages = sections.reduce((total, section) => total + Math.ceil(section.dated.length / linesPerPage), 0);
+  const pages = sections.reduce((total, section) => total + Math.ceil(section.dated.length / paper.rows), 0);
   if (!pages) throw new Error(ui('Khoảng thời gian này không có công việc đang hiển thị.'));
   if (pages > 100) throw new Error(ui('Báo cáo vượt 100 trang. Hãy thu hẹp khoảng thời gian hoặc lọc theo hạng mục.'));
+  const byUid = new Map(project.tasks.map(task => [task.uid, task]));
+  const today = constructionToday();
   let page = 0;
   return sections.flatMap(({ start, end, dated }) => {
     const days = end - start + 1;
-    const offset = (value) => (value - start) * 100 / days;
-    const weeks = Math.ceil(days / 7);
-    const labels = Array.from({ length: weeks }, (_, i) =>
-      `<span style="left:${offset(start + i * 7)}%">${shortDay(start + i * 7)}</span>`).join('');
-    const style = `--print-grid:${700 / days}%`;
+    const offset = value => (value - start) * 100 / days;
+    const { months, ticks } = ganttPrintAxis(start, end, zoom, offset);
+    const tickMarks = ticks.map(tick => `<span style="left:${tick.left}%">${tick.label}</span>`).join('');
+    const grid = ticks.map(tick => `<i style="left:${tick.left}%"></i>`).join('');
+    const now = today >= start && today <= end ? `<i class="print-gantt-today" style="left:${offset(today)}%"></i>` : '';
     const parts = [];
-    for (let i = 0; i < dated.length; i += linesPerPage) {
-      const lines = dated.slice(i, i + linesPerPage).map(({ task, start: begin, finish }) => {
-        const clipped = Math.max(begin, start);
+    for (let i = 0; i < dated.length; i += paper.rows) {
+      const sheet = dated.slice(i, i + paper.rows);
+      const bars = new Map();
+      const sheetRows = new Map(sheet.map(row => [row.task.uid, row]));
+      const visibleDay = day => day >= start && day <= end;
+      const linkVisible = (target, link) => {
+        const source = sheetRows.get(link.uid);
+        const type = link.type || 'FS';
+        if (!source) return false;
+        const targetRow = sheetRows.get(target.uid);
+        return visibleDay(type[0] === 'S' ? source.start : source.finish)
+          && visibleDay(type[1] === 'F' ? targetRow.finish : targetRow.start);
+      };
+      const bounds = sheet.map(({ task, start: begin, finish }, line) => {
+        const left = offset(Math.max(begin, start));
+        const right = offset(Math.min(finish, end) + 1);
+        bars.set(task.uid, {
+          left: left * paper.timeline / 100,
+          right: (task.milestone ? Math.min(right, left + 1) : right) * paper.timeline / 100,
+          y: (line + .5) * paper.rowHeight
+        });
+        return { left, right };
+      });
+      const lines = sheet.map(({ task, start: begin, finish }, line) => {
+        const { left, right } = bounds[line];
         const percent = Math.max(0, Math.min(100, Number(task.percentComplete) || 0));
-        const barSize = Math.max(0.8, offset(Math.min(finish, end) + 1) - offset(clipped));
         const css = task.milestone ? 'print-mark' : task.hasChildren || task.summary ? 'print-summary' : task.critical ? 'print-critical' : '';
         const name = task === project.summaryTask ? ui('TỔNG TIẾN ĐỘ') : `${task.wbs} ${task.name}`;
+        const external = (task.predecessors || []).filter(link => byUid.has(link.uid) && !linkVisible(task, link))
+          .map(link => siteplanTaskFields.linkText(byUid.get(link.uid).id, link));
+        const references = external.length ? `<small>${escapeHTML('← ' + ui('Liên kết ngoài trang') + ' · ' + external.join(', '))}</small>` : '';
         return `<div class="print-gantt-row">
-          <span class="print-gantt-name" style="padding-left:${Math.min(30, Math.max(0, (task.outlineLevel || 1) - 1) * 6) + 4}px">${escapeHTML(name)}</span><span>${shortDay(begin)}</span>
-          <span>${Number.isFinite(task.duration) ? task.duration + ui(' ngày') : '—'}</span><span>${shortDay(finish)}</span>
-          <span class="print-gantt-lane"><i class="${css}" style="left:${offset(clipped)}%;width:${barSize}%"><b style="width:${percent}%"></b></i></span>
+          <span class="print-gantt-name" style="padding-inline-start:${Math.min(10, Math.max(0, (task.outlineLevel || 1) - 1) * 1.45) + 1}mm">
+            <span>${escapeHTML(name)}</span>${references}
+          </span><span>${planDate(begin)}</span>
+          <span>${Number.isFinite(task.duration) ? task.duration + ui(' ngày') : '—'}</span><span>${planDate(finish)}</span>
+          <span class="print-gantt-lane"><i class="${css}" style="left:${left}%;width:${right - left}%"><b style="width:${percent}%"></b></i></span>
         </div>`;
       }).join('');
-      parts.push(uiTemplate`<section class="print-gantt-page">
+      const arrows = chartArrows(sheet, bars, paper.timeline, paper.rowHeight * sheet.length,
+        { print: true, marker: 'printArrow' + (page + 1), inset: 2.5, bend: 2, linkVisible });
+      parts.push(uiTemplate`<section class="print-gantt-page" style="--print-row:${paper.rowHeight}mm">
         <h2>Bảng & Gantt · ${escapeHTML(project.name)}</h2>
-        <p>${escapeHTML(versionLabel(project))} · ${dateInputValue(start)} – ${dateInputValue(end)} · Trang ${++page}/${pages}</p>
+        <p>${escapeHTML(versionLabel(project))} · ${planDate(start)} – ${planDate(end)} · Trang ${++page}/${pages}</p>
         <div class="print-gantt-row print-gantt-head"><span>Nội dung công việc</span><span>Bắt đầu</span><span>Thời lượng</span><span>Kết thúc</span>
-          <span class="print-gantt-lane">${labels}</span>
+          <div class="print-gantt-scale"><div class="print-gantt-months">${months.join('')}</div><div class="print-gantt-ticks">${tickMarks}</div></div>
         </div>
-        <div style="${style}">${lines}</div>
+        <div class="print-gantt-body">${lines}<div class="print-gantt-overlay">${grid}${now}${arrows}</div></div>
       </section>`);
     }
     return parts;
   }).join('');
+}
+
+function printSchedule(kind, markup, size = '') {
+  const sheet = fieldEl('chartPrintSheet');
+  sheet.textContent = size ? '@page { size: ' + size + ' landscape; margin: 10mm; }' : '';
+  sheet.media = size ? 'print' : 'not all';
+  const documentRoot = fieldEl('printDocument');
+  documentRoot.className = kind === 'plan' ? 'plan-print' : 'print-gantt-document';
+  documentRoot.innerHTML = markup;
+  document.body.classList.add('print-schedule');
+  try {
+    window.print();
+  } catch (error) {
+    clearPrintedSchedule();
+    throw error;
+  }
+}
+
+function clearPrintedSchedule() {
+  document.body.classList.remove('print-schedule');
+  fieldEl('chartPrintSheet').media = 'not all';
+  fieldEl('printDocument').replaceChildren();
 }
 
 fieldEl('resourceSearch').addEventListener('input', () => renderResources(AppState.currentProject));
@@ -580,18 +680,13 @@ fieldEl('chartPrintForm').addEventListener('submit', (event) => {
   status.textContent = '';
   try {
     if (from === null || to === null || from > to) throw new Error(ui('Hãy chọn khoảng ngày hợp lệ.'));
-    fieldEl('chartPrintPages').innerHTML = makeGanttPrintPages(
-      AppState.currentProject, chartOrigin.rows, Math.max(from, chartOrigin.minDate), Math.min(to, chartOrigin.maxDate)
+    const size = fieldEl('chartPrintSize').value === 'A4' ? 'A4' : 'A3';
+    const markup = makeGanttPrintPages(
+      AppState.currentProject, chartOrigin.rows, Math.max(from, chartOrigin.minDate), Math.min(to, chartOrigin.maxDate), size
     );
-    fieldEl('chartPrintSheet').media = 'print';
-    document.body.classList.add('print-gantt');
-    window.print();
+    printSchedule('gantt', markup, size);
   } catch (error) {
     status.textContent = error.message;
   }
 });
-window.addEventListener('afterprint', () => {
-  fieldEl('chartPrintSheet').media = 'not all';
-  document.body.classList.remove('print-gantt');
-  fieldEl('chartPrintPages').replaceChildren();
-});
+window.addEventListener('afterprint', clearPrintedSchedule);

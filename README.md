@@ -1,4 +1,4 @@
-# SitePlan Pro V3.8 · Xem tiến độ công trình
+# SitePlan Pro V3.9 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -25,11 +25,11 @@ Chọn Tiếng Việt, English, 简体中文, 日本語 hoặc 한국어 trong d
 
 ## Xem và tra cứu tiến độ
 
-- **Hôm nay** hiển thị công việc chưa hoàn thành đang nằm trong khoảng ngày dự kiến, việc đến hạn từ hôm nay đến hết sáu ngày tiếp theo và việc đã qua ngày kết thúc. Lọc theo hạng mục cấp đầu của WBS. Bấm **Gantt** để nhảy tới một công việc.
+- **Hôm nay** hiển thị công việc chưa hoàn thành đang nằm trong khoảng ngày dự kiến, việc đến hạn từ hôm nay đến hết sáu ngày tiếp theo và việc đã qua ngày kết thúc. Mỗi nhóm mở mặc định ở dạng cây WBS có các hạng mục cha. Có thể thu gọn nhánh, lọc cả hạng mục con hoặc đổi sang **Danh sách**. Bấm **Gantt** để nhảy tới một công việc.
 - **Bảng & Gantt** căn bảng và biểu đồ trên cùng dòng. Bảng cơ bản có STT, WBS, tên, ngày, thời lượng và %. Trên điện thoại dọc, bản thu gọn ghim cột tên. Bấm **Đủ cột** để xem cả bảng bằng cách cuộn ngang, hoặc xoay ngang máy và bấm **Toàn màn hình**. Có thu/mở hạng mục, ngày/tuần/tháng, mốc tiến độ, đường hôm nay và mũi tên FS/SS/FF/SF giữa các dòng đang hiện. Ngày hiển thị theo ngày/tháng. Nội dung Trung–Việt trong tệp được giữ nguyên.
 - **Nguồn lực** đọc tên, nhóm, loại và công việc được phân công nếu bộ đọc lấy được bảng Resources và Assignments từ MPP/XML. Có thể tìm theo tên hoặc nhóm và nhảy đến Gantt từ danh sách phân công.
 - **So sánh tiến độ** mở bản cũ từ thiết bị để đối chiếu với bản đang xem. Chỉ dùng MPP/XML lưu từ cùng một dự án vì UID chỉ xác định công việc trong phạm vi dự án đó. Kết quả gồm thay đổi ngày bắt đầu, ngày kết thúc, tên, % hoàn thành và công việc thêm/bỏ. Mức sớm/lùi tính theo ngày lịch.
-- **In / Lưu PDF** trong mục Hôm nay dùng để chia sẻ bản tóm tắt qua Feishu. **PDF Gantt** tạo bố cục A4 ngang theo khoảng ngày đã chọn, lọc theo công việc đang hiển thị. Trình duyệt cung cấp thao tác in hoặc lưu PDF. Bản Gantt trên màn hình hiển thị mũi tên liên kết.
+- **In / Lưu PDF** trong mục Hôm nay dùng để chia sẻ bản tóm tắt qua Feishu. **PDF Gantt** mặc định dùng A3 ngang, có tùy chọn A4 ngang. Chọn tỷ lệ Ngày/Tuần/Tháng trên Gantt trước khi in theo khoảng ngày đã chọn. Trang in có ngày bắt đầu và kết thúc, trục ngày và tháng, mốc hôm nay khi nằm trong khoảng in, và mũi tên liên kết có cả hai đầu trên cùng trang. Công việc có tiền nhiệm ngoài trang được ghi kèm STT của tiền nhiệm.
 - Với tệp Project 2007 trở về trước hoặc khi cần đọc cờ đường găng và ghi chú, xuất **File → Save As → XML Format** trong Microsoft Project. Phiên bản này đọc trực tiếp định dạng MPP14.
 - Tiến độ chung trên màn hình là mức ước tính theo % hoàn thành và thời lượng của các công việc cấp thấp nhất. App giữ các ngày và % đã lưu trong file, không chạy lại công thức lập lịch của Microsoft Project.
 - Tệp mở từ thiết bị có danh sách gần đây và có thể xem ngoại tuyến sau khi ứng dụng tải xong lần đầu. Tệp Drive yêu cầu kết nối mạng và giữ trong phiên xem.
@@ -39,7 +39,7 @@ Chọn Tiếng Việt, English, 简体中文, 日本語 hoặc 한국어 trong d
 1. Mở một dự án, chọn tab **Kế hoạch**. Chọn **Đang tiến hành**, **Tuần này**, **Tuần sau**, **Tháng này**, **Tháng sau** hoặc **Trước ngày…**. Tuần tính từ thứ Hai đến Chủ nhật theo ngày Việt Nam.
 2. Kỳ tuần và tháng gồm các công việc cấp chi tiết có thời gian giao với kỳ. Có thể lọc hạng mục và ẩn việc đã hoàn thành. Danh sách Đang tiến hành gồm công việc đã ghi nhận % lớn hơn 0 và nhỏ hơn 100, kể cả quá hạn, và công việc có lịch hôm nay nhưng chưa cập nhật %. Hai trường hợp có nhãn khác nhau.
 3. Với mốc hạn, chọn một ngày hoặc dùng nút **Tết Dương lịch** và **Tết Âm lịch 2027**. Từ hôm nay đến hết ngày liền trước mốc. Việc giao với kỳ nhưng kết thúc từ mốc trở đi được đánh dấu **Qua mốc**. Tích **Chỉ việc có lịch kết thúc trước mốc** để loại các việc qua mốc. Tết Âm lịch các năm sau và mốc nghỉ riêng của công trường có thể nhập bằng ô ngày.
-4. Chọn **In / Lưu PDF kế hoạch**, xem trước, rồi dùng hộp thoại in của trình duyệt. Bản A4 ngang nền trắng, bảng đen có tiêu đề, kỳ báo cáo, nguồn dữ liệu, WBS, ngày và % hoàn thành. Tiêu đề cột lặp qua các trang khi trình duyệt in.
+4. Chọn **In / Lưu PDF kế hoạch**, xem trước, rồi dùng hộp thoại in của trình duyệt. Bản A4 dọc nền trắng, bảng đen có tiêu đề, kỳ báo cáo, nguồn dữ liệu, WBS, ngày và % hoàn thành. Bảng tự chạy tiếp sang trang sau và lặp tiêu đề cột.
 
 ## Sửa % ngay trên tệp mở từ máy
 

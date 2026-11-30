@@ -1,4 +1,8 @@
 const siteplanTranslations = {
+  "Liên kết ngoài trang": ["Off-page predecessors", "跨页前置任务", "別ページの先行タスク", "다른 페이지의 선행 작업"],
+  "Khổ giấy": ["Paper size", "纸张尺寸", "用紙サイズ", "용지 크기"],
+  "Cây hạng mục": ["WBS tree", "工作分解树", "WBS ツリー", "WBS 트리"],
+  "Kiểu xem": ["View", "视图", "表示形式", "보기 방식"],
   "Liên kết chưa được áp dụng vì các liên kết trên Drive đã thay đổi.": ["The dependency was skipped because the links on Drive have changed.", "Drive 上的任务链接已更改，此依赖未应用。", "Drive のリンクが変更されたため、この依存関係は適用されませんでした。", "Drive의 연결이 변경되어 이 종속성이 적용되지 않았습니다."],
   "Khối lượng": ["Quantity", "工程量", "数量", "수량"],
   "Đơn vị": ["Unit", "单位", "単位", "단위"],
