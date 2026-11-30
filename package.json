@@ -1,0 +1,16 @@
+{
+  "name": "siteplan-pro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "python3 -m http.server 4173 --directory dist"
+  },
+  "devDependencies": {
+    "cfb": "1.2.2",
+    "esbuild": "0.27.3",
+    "tailwindcss": "3.4.19"
+  }
+}

@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Tiến Độ XD" />
+  <title>SitePlan Pro - Xem Tiến Độ Dự Án Xây Dựng</title>
+
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/assets/siteplan.css" />
+  <script defer src="/assets/config.js"></script>
+  <script defer src="/assets/xlsx.js"></script>
+  <script defer src="/assets/app.js"></script>
+  <script defer src="/assets/drive.js"></script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    /* Ẩn thanh cuộn cho các dải chips ngang nhưng vẫn cuộn mượt */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    header { padding-top: env(safe-area-inset-top); }
+    .drive-link { min-height: 40px; }
+    #driveDialog { width: min(100% - 1.25rem, 36rem); max-height: 88dvh; }
+    #driveDialog::backdrop { background-color: rgb(15 23 42 / .68); }
+    /* Thanh cuộn mỏng cho Gantt Chart */
+    .gantt-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .gantt-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .gantt-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.5);
+      border-radius: 9999px;
+    }
+    /* Hiệu ứng Bottom Sheet */
+    .sheet-backdrop {
+      transition: opacity 0.25s ease;
+    }
+    .sheet-panel {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col select-none">
+
+  <!-- INPUT FILE ẨN -->
+  <input type="file" id="fileInput" accept=".mpp,.xml,.xlsx,.xls,.csv" class="hidden" />
+
+  <!-- HEADER CỐ ĐỊNH TRÊN CÙNG -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
+    <div class="max-w-4xl mx-auto px-3.5 pt-3 pb-2.5">
+      <!-- Dòng 1: Tên dự án & Nút thao tác -->
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-blue-600 text-white text-xs font-bold shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h18M3 12h12M3 17h15"/>
+              </svg>
+            </span>
+            <h1 id="projectTitle" class="text-base sm:text-lg font-extrabold tracking-tight truncate text-slate-900 dark:text-white">
+              Chưa mở dự án
+            </h1>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <span id="projectMeta">Microsoft Project và Excel</span>
+          </div>
+        </div>
+
+        <!-- Nút chức năng nhanh -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Nút chuyển Dark/Light Mode (Tối ưu ngoài nắng công trường) -->
+          <button id="themeToggleBtn" type="button" title="Đổi giao diện Sáng / Tối"
+            class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition active:scale-95">
+            <svg id="iconSun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+            </svg>
+            <svg id="iconMoon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+            </svg>
+          </button>
+
+          <!-- Nút lịch sử dự án đã mở -->
+          <button id="historyBtn" type="button" title="Dự án gần đây"
+            class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition active:scale-95 relative">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span id="historyBadge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+
+          <!-- Nút Mở File chính -->
+          <button id="openFileBtn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-blue-600/20 transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            <span>Mở tệp</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <button id="driveOpen" type="button" class="drive-link inline-flex items-center gap-2 rounded-xl bg-blue-50 dark:bg-blue-950 px-3 py-2 text-sm font-bold text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 3h6l8 14-3 5H4l-3-5zM9 3l8 14m-2-14L7 17m-6 0h22"/></svg>
+          Google Drive
+        </button>
+        <button id="installApp" type="button" class="drive-link rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cài ứng dụng</button>
+      </div>
+      <!-- Dòng 2: Thanh tổng hợp tiến độ dự án (Hiện khi đã load dự án) -->
+      <div id="projectSummaryBar" class="hidden mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex items-center justify-between text-xs mb-1">
+          <div class="flex items-center gap-3 font-medium">
+            <span class="text-slate-600 dark:text-slate-300">Tổng tiến độ: <strong id="overallPercent" class="text-blue-600 dark:text-blue-400 font-extrabold">0%</strong></span>
+            <span class="text-slate-400">|</span>
+            <span class="text-slate-600 dark:text-slate-300">Đầu việc: <strong id="totalTaskCount" class="font-bold">0</strong></span>
+            <span id="delayedCountBadge" class="hidden px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 font-bold text-[11px]">0 trễ hạn</span>
+          </div>
+          <span id="projectDateRange" class="text-[11px] font-medium text-slate-500 dark:text-slate-400"></span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="overallProgressBar" class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THANH TÌM KIẾM & BỘ LỌC (Hiện khi đã có dữ liệu) -->
+    <div id="filterSection" class="hidden max-w-4xl mx-auto px-3.5 pb-2.5 space-y-2">
+      <!-- Ô tìm kiếm + Nút thu gọn/mở rộng tất cả -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/>
+          </svg>
+          <input id="searchInput" type="search" placeholder="Tìm mã WBS, tên hạng mục, ghi chú..."
+            class="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 border border-transparent" />
+          <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <button id="toggleExpandAllBtn" type="button" title="Thu gọn / Mở rộng toàn bộ cây WBS"
+          class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0 transition">
+          Thu gọn
+        </button>
+      </div>
+
+      <!-- Dải Chips Bộ Lọc Ngang -->
+      <div id="filterChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button data-filter="all" class="filter-chip active px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-900 text-white dark:bg-blue-600 transition">
+          Tất cả (<span class="count-all">0</span>)
+        </button>
+        <button data-filter="inprogress" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 transition">
+          Đang thực hiện (<span class="count-inprogress">0</span>)
+        </button>
+        <button data-filter="delayed" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 transition">
+          Trễ hạn (<span class="count-delayed">0</span>)
+        </button>
+        <button data-filter="critical" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 transition">
+          Đường găng (<span class="count-critical">0</span>)
+        </button>
+        <button data-filter="completed" class="filter-chip px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 transition">
+          Hoàn thành (<span class="count-completed">0</span>)
+        </button>
+      </div>
+    </div>
+
+    <!-- THANH CHUYỂN TAB (DANH SÁCH WBS / BIỂU ĐỒ GANTT) -->
+    <div id="tabBar" class="hidden max-w-4xl mx-auto px-3.5 border-t border-slate-100 dark:border-slate-800">
+      <div class="grid grid-cols-2 gap-1 py-1.5">
+        <button id="tabListBtn" type="button"
+          class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+          <span>Danh sách WBS</span>
+        </button>
+        <button id="tabGanttBtn" type="button"
+          class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 5h8v4H3V5zm6 5h10v4H9v-4zm-4 5h12v4H5v-4z"/>
+          </svg>
+          <span>Biểu đồ Gantt</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NỘI DUNG CHÍNH -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-3.5 py-3 pb-16">
+
+    <!-- MÀN HÌNH CHÀO MỪNG / CHƯA CÓ FILE -->
+    <section id="emptyState" class="py-6 sm:py-10">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-7 shadow-sm text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+
+        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+          Xem Tiến Độ Dự Án Ngoài Công Trường
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 max-w-md mx-auto leading-relaxed">
+          Xem tệp <strong>Microsoft Project (.mpp, .xml)</strong> hoặc Excel từ Google Drive dùng chung hay từ bộ nhớ điện thoại.
+        </p>
+
+        <div class="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+          <button id="emptyOpenFileBtn" type="button"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-600/20 transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            <span>Chọn tệp trên thiết bị</span>
+          </button>
+
+          <button id="loadSampleBtn" type="button"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-bold transition active:scale-95">
+            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span>Xem dữ liệu mẫu (Nhà xưởng CN)</span>
+          </button>
+        </div>
+
+        <!-- Hướng dẫn nhanh xuất file từ MS Project -->
+        <div class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-left grid sm:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="font-bold text-slate-800 dark:text-slate-200 mb-1">Microsoft Project</div>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Mở trực tiếp tệp MPP từ Project 2010 trở lên. Dùng bản XML để xem thêm đường găng và ghi chú hoặc khi tệp MPP đời cũ.
+            </p>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="font-bold text-slate-800 dark:text-slate-200 mb-1">Excel và CSV</div>
+            <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Tự động nhận diện các cột: <em>WBS/STT, Tên công việc, Bắt đầu, Kết thúc, Thời lượng, % Hoàn thành, Ghi chú</em>.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Danh sách dự án gần đây ngay tại màn hình chính nếu có -->
+      <div id="emptyRecentContainer" class="hidden mt-5">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 px-1">Dự án mở gần đây</h3>
+        <div id="emptyRecentList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB 1: DANH SÁCH WBS (TREE VIEW) -->
+    <section id="listViewSection" class="hidden space-y-2">
+      <div id="taskListContainer" class="space-y-2"></div>
+      <div id="noFilterResult" class="hidden py-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+        <p class="text-sm font-semibold text-slate-600 dark:text-slate-300">Không tìm thấy hạng mục công việc phù hợp</p>
+        <p class="text-xs text-slate-400 mt-1">Thử đổi từ khóa tìm kiếm hoặc chọn bộ lọc "Tất cả"</p>
+      </div>
+    </section>
+
+    <!-- TAB 2: BIỂU ĐỒ GANTT THU GỌN CHO MOBILE -->
+    <section id="ganttViewSection" class="hidden">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <!-- Thanh điều khiển Zoom & Chú thích Gantt -->
+        <div class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/50">
+          <!-- Chú thích màu -->
+          <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Đường găng</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500 inline-block"></span>Thường</span>
+            <span class="inline-flex items-center gap-1"><span class="w-0.5 h-3 bg-amber-500 inline-block"></span>Hôm nay</span>
+          </div>
+
+          <!-- Nút chuyển tỷ lệ zoom -->
+          <div class="flex items-center gap-1 bg-slate-200/80 dark:bg-slate-800 p-0.5 rounded-lg">
+            <button data-zoom="day" class="gantt-zoom-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">Ngày</button>
+            <button data-zoom="week" class="gantt-zoom-btn active px-2.5 py-1 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm transition">Tuần</button>
+            <button data-zoom="month" class="gantt-zoom-btn px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 dark:text-slate-300 transition">Tháng</button>
+          </div>
+        </div>
+
+        <!-- Khung cuộn Gantt: Cột tên cố định bên trái + Timeline cuộn ngang bên phải -->
+        <div id="ganttWrapper" class="relative overflow-x-auto gantt-scroll">
+          <div id="ganttCanvas" class="min-w-full"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TOAST THÔNG BÁO (THAY THẾ ALERT) -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none w-[92%] max-w-sm space-y-2"></div>
+
+  <!-- BOTTOM SHEET CHI TIẾT CÔNG VIỆC -->
+  <div id="taskDetailModal" class="fixed inset-0 z-50 hidden">
+    <div id="taskDetailBackdrop" class="sheet-backdrop fixed inset-0 bg-slate-950/60 backdrop-blur-[2px] opacity-0"></div>
+    <div id="taskDetailPanel" class="sheet-panel fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl transform translate-y-full max-h-[86vh] flex flex-col">
+      <!-- Thanh nắm kéo -->
+      <div class="pt-3 pb-1 flex justify-center shrink-0">
+        <div class="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+      </div>
+
+      <!-- Tiêu đề Bottom Sheet -->
+      <div class="px-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5 mb-1">
+            <span id="detailWbs" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">WBS 1.1</span>
+            <span id="detailCriticalBadge" class="hidden px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 text-xs font-bold">Đường găng</span>
+            <span id="detailDelayedBadge" class="hidden px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-xs font-bold">Trễ tiến độ</span>
+            <span id="detailSummaryBadge" class="hidden px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 text-xs font-bold">Hạng mục tổng</span>
+          </div>
+          <h3 id="detailName" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
+            Tên công việc
+          </h3>
+        </div>
+        <button id="closeDetailBtn" type="button" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Nội dung chi tiết cuộn được -->
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <!-- Thanh tiến độ lớn -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-800">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Mức độ hoàn thành</span>
+            <span id="detailPercent" class="text-base font-extrabold text-blue-600 dark:text-blue-400">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+            <div id="detailProgressBar" class="h-full bg-blue-600 rounded-full" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Lưới thông tin thời gian -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">Bắt đầu (Start)</div>
+            <div id="detailStart" class="font-bold text-slate-800 dark:text-slate-100 mt-0.5">--/--/----</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">Kết thúc (Finish)</div>
+            <div id="detailFinish" class="font-bold text-slate-800 dark:text-slate-100 mt-0.5">--/--/----</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">Thời lượng</div>
+            <div id="detailDuration" class="font-bold text-slate-800 dark:text-slate-100 mt-0.5">0 ngày</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">Mã ID / UID</div>
+            <div id="detailIds" class="font-bold text-slate-800 dark:text-slate-100 mt-0.5">#1</div>
+          </div>
+        </div>
+
+        <!-- Công việc tiền nhiệm (Predecessors) -->
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Công việc tiền nhiệm (Predecessors)</h4>
+          <div id="detailPredecessors" class="space-y-1.5 text-xs">
+            <p class="text-slate-400 italic">Không có ràng buộc công việc trước</p>
+          </div>
+        </div>
+
+        <!-- Ghi chú hiện trường (Notes) -->
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ghi chú kỹ thuật / Biện pháp thi công</h4>
+          <div id="detailNotes" class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-slate-800/80 border border-amber-200/70 dark:border-slate-700 text-xs sm:text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+            Không có ghi chú.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LỊCH SỬ DỰ ÁN ĐÃ MỞ (INDEXEDDB) -->
+  <div id="historyModal" class="fixed inset-0 z-50 hidden">
+    <div id="historyBackdrop" class="sheet-backdrop fixed inset-0 bg-slate-950/60 backdrop-blur-[2px] opacity-0"></div>
+    <div id="historyPanel" class="sheet-panel fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-2xl transform translate-y-full max-h-[80vh] flex flex-col">
+      <div class="pt-3 pb-1 flex justify-center shrink-0">
+        <div class="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+      </div>
+      <div class="px-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Dự án lưu trên máy</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Tự động lưu ngoại tuyến trong IndexedDB</p>
+        </div>
+        <button id="closeHistoryBtn" type="button" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div id="historyList" class="p-4 overflow-y-auto space-y-2.5 flex-1"></div>
+      <div class="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <button id="historyLoadSampleBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200">
+          + Nạp dự án mẫu
+        </button>
+        <button id="historyOpenFileBtn" type="button" class="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">
+          + Mở file mới
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="driveDialog" aria-labelledby="driveTitle" class="m-auto rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-6">
+    <div class="mb-3 flex items-start justify-between gap-3">
+      <div>
+        <h2 id="driveTitle" class="text-lg font-extrabold">Thư mục tiến độ dùng chung</h2>
+        <p id="driveAccount" class="break-all text-sm text-slate-600 dark:text-slate-300">Đăng nhập Gmail đã được cấp quyền xem.</p>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="Đóng Google Drive" class="rounded-lg px-3 py-1.5 text-lg leading-none hover:bg-slate-100 dark:hover:bg-slate-800">×</button></form>
+    </div>
+    <form id="driveFolderForm" class="mb-3">
+      <label for="driveFolder" class="mb-1 block text-sm font-semibold">Link thư mục Google Drive</label>
+      <div class="flex gap-2">
+        <input id="driveFolder" type="text" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://drive.google.com/drive/folders/…" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base dark:border-slate-600 dark:bg-slate-800" />
+        <button id="driveListButton" type="submit" class="shrink-0 rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Mở thư mục</button>
+      </div>
+    </form>
+    <div class="flex flex-wrap gap-2 text-sm font-semibold">
+      <button id="driveConnect" type="button" class="rounded-lg bg-blue-700 px-3 py-2.5 text-white disabled:opacity-50">Đăng nhập Google</button>
+      <button id="driveRefresh" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Làm mới</button>
+      <button id="driveCopy" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Sao chép link ứng dụng</button>
+      <button id="driveDisconnect" type="button" class="hidden rounded-lg bg-slate-100 px-3 py-2.5 dark:bg-slate-800">Thoát Drive</button>
+    </div>
+    <p id="driveStatus" class="my-3 text-sm text-slate-600 dark:text-slate-300" role="status" aria-live="polite"></p>
+    <div id="driveLocation" class="mb-2 flex items-center gap-2 border-b border-slate-200 pb-2 dark:border-slate-700" hidden>
+      <button id="driveUp" type="button" class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold dark:bg-slate-800">Lên một cấp</button>
+      <p id="driveFolderName" class="min-w-0 break-words text-sm font-bold"></p>
+    </div>
+    <ul id="driveFiles" class="space-y-2" aria-label="File tiến độ trong thư mục"></ul>
+    <p class="mt-3 text-xs"><a href="/privacy.html" class="font-semibold text-blue-700 dark:text-blue-300">Dữ liệu và điều khoản</a></p>
+  </dialog>
+  <dialog id="installDialog" aria-labelledby="installTitle" class="m-auto w-[calc(100%-1.25rem)] max-w-md rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/70 dark:bg-slate-900 dark:text-white">
+    <h2 id="installTitle" class="text-lg font-extrabold">Cài SitePlan Pro</h2>
+    <div class="mt-3 space-y-2 text-sm">
+      <p><strong>Android (Chrome)</strong> · Mở menu ⋮ → Thêm vào màn hình chính → Cài đặt.</p>
+      <p><strong>iPhone (Safari)</strong> · Bấm Chia sẻ → Thêm vào MH chính → Thêm.</p>
+    </div>
+    <a href="/privacy.html" class="mt-3 block text-sm font-semibold text-blue-700 dark:text-blue-300">Dữ liệu và điều khoản</a>
+    <form method="dialog" class="mt-4 text-right"><button type="submit" class="rounded-lg bg-blue-700 px-3 py-2 font-bold text-white">Đóng</button></form>
+  </dialog>
+
+</body>
+</html>
