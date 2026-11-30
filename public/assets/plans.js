@@ -10,6 +10,7 @@ const planPeriods = {
 };
 let planPeriod = 'this-week';
 let namedDeadline = '';
+let planOutlineKey = '';
 
 function constructionToday(now = new Date()) {
   const { year, month, day } = Object.fromEntries(projectCalendar.formatToParts(now).map(({ type, value }) => [type, value]));
@@ -51,23 +52,72 @@ function collectPlanTasks(project, options) {
       if (!range || start === null || finish === null || finish < start
         || finish < range.from || start > range.to || (finishBefore && finish > range.to)) continue;
     }
-    const group = byUid.get(String(task.parentUid));
-    if (options.area) {
-      let parent = group;
-      const visited = new Set();
-      while (parent && String(parent.uid) !== options.area && !visited.has(parent.uid)) {
-        visited.add(parent.uid);
-        parent = byUid.get(String(parent.parentUid));
-      }
-      if (String(parent?.uid) !== options.area) continue;
+    const ancestors = [];
+    const visited = new Set([task]);
+    let parent = byUid.get(String(task.parentUid));
+    while (parent && !visited.has(parent)) {
+      ancestors.push(parent);
+      visited.add(parent);
+      parent = byUid.get(String(parent.parentUid));
     }
+    ancestors.reverse();
+    if (options.area && !ancestors.some(ancestor => String(ancestor.uid) === options.area)) continue;
     const status = progress === 100 ? ui('Hoàn thành')
       : finish !== null && finish < options.today ? ui('Quá hạn')
       : progress > 0 ? ui('Đang tiến hành') : scheduledToday && options.period === 'active' ? ui('Theo lịch hôm nay') : ui('Chưa bắt đầu');
     const carries = options.period === 'deadline' && finish >= options.deadline;
-    rows.push({ task, start, finish, progress, group, status, carries });
+    rows.push({ task, start, finish, progress, ancestors, status, carries });
   }
   return rows;
+}
+
+function planOutline(rows) {
+  const roots = new Map();
+  for (const row of rows) {
+    let level = roots;
+    for (const task of row.ancestors) {
+      if (!level.has(task)) level.set(task, { task, children: new Map() });
+      level = level.get(task).children;
+    }
+    level.set(row.task, { task: row.task, row });
+  }
+  return roots;
+}
+
+function planDepth(depth) {
+  return Math.min(depth, 6);
+}
+
+function renderPlanOutline(nodes, closed, depth = 0) {
+  return '<ul class="plan-task-list">' + [...nodes.values()].map(({ task, row, children }) => {
+    const key = escapeHTML(task.uid);
+    const indent = `style="--plan-depth:${planDepth(depth)}"`;
+    if (children) {
+      return `<li class="plan-group">
+        <details data-plan-group="${key}"${closed.has(String(task.uid)) ? '' : ' open'}>
+          <summary class="plan-group-heading" ${indent}>
+            <span class="plan-wbs">${escapeHTML(task.wbs || '—')}</span>
+            <strong>${escapeHTML(task.name)}</strong>
+          </summary>
+          ${renderPlanOutline(children, closed, depth + 1)}
+        </details>
+      </li>`;
+    }
+    return `<li class="plan-task-row" ${indent}>
+      <button type="button" class="plan-task-link" data-plan-task="${key}">
+        <strong>${escapeHTML(task.name)}</strong>
+        <small>${escapeHTML(task.wbs || '—')} · ${planDate(row.start)} – ${planDate(row.finish)}</small>
+      </button>
+      <span class="plan-task-status"><strong>${row.progress}%</strong><small>${row.carries ? ui('Qua mốc') : row.status}</small></span>
+    </li>`;
+  }).join('') + '</ul>';
+}
+
+function* planPrintOutline(nodes, depth = 0) {
+  for (const node of nodes.values()) {
+    yield { ...node, depth };
+    if (node.children) yield* planPrintOutline(node.children, depth + 1);
+  }
 }
 
 function planGroupLabel(group) {
@@ -97,7 +147,9 @@ function buildPlan(project) {
   else if (planPeriod === 'deadline' && finishBefore) rule = ui('Chỉ các công việc trong kỳ có ngày kết thúc trước mốc.');
   else if (planPeriod === 'deadline') rule = ui('Tính đến hết ngày trước mốc. Công việc kéo dài qua mốc được đánh dấu.');
   if (hideDone) rule += ui(' Đã ẩn việc hoàn thành.');
-  return { today, title, periodText, rule, rows, area: areaControl.selectedOptions[0]?.textContent || '' };
+  return { today, title, periodText, rule, rows, outline: planOutline(rows),
+    outlineKey: JSON.stringify([project.id, planPeriod, areaControl.value, range, hideDone, finishBefore]),
+    area: areaControl.selectedOptions[0]?.textContent || '' };
 }
 
 function renderPlan(project) {
@@ -111,25 +163,29 @@ function renderPlan(project) {
   fieldEl('planSummary').textContent = plan.periodText + ' · ' + rows.length + ui(' công việc');
   fieldEl('planRule').textContent = plan.rule;
   fieldEl('planPrintOpen').disabled = deadlineMode && !planRange(planPeriod, plan.today, scheduleDay(fieldEl('planDeadline').value));
-  fieldEl('planRows').innerHTML = rows.length ? '<ul class="plan-task-list">' + rows.map(row => {
-    const { task } = row;
-    return `<li>
-      <button type="button" class="plan-task-link" data-plan-task="${escapeHTML(task.uid)}">
-        <strong>${escapeHTML(task.name)}</strong>
-        <small>${escapeHTML(task.wbs || '—')} · ${planDate(row.start)} – ${planDate(row.finish)}</small>
-      </button>
-      <span class="plan-task-status"><strong>${row.progress}%</strong><small>${row.carries ? ui('Qua mốc') : row.status}</small></span>
-    </li>`;
-  }).join('') + '</ul>' : uiMarkup('<p class="text-sm">Không có công việc phù hợp.</p>');
+  const outline = fieldEl('planRows');
+  const closed = new Set(planOutlineKey === plan.outlineKey
+    ? [...outline.querySelectorAll('details:not([open])')].map(group => group.dataset.planGroup) : []);
+  planOutlineKey = plan.outlineKey;
+  outline.innerHTML = rows.length ? renderPlanOutline(plan.outline, closed)
+    : uiMarkup('<p class="text-sm">Không có công việc phù hợp.</p>');
 }
 
 function printPlanMarkup(project, plan) {
-  const body = plan.rows.map((row, index) => `<tr>
-    <td>${index + 1}</td><td>${escapeHTML(row.task.wbs || '—')}</td>
-    <td class="plan-print-name"><strong>${escapeHTML(row.task.name)}</strong>${row.group ? '<small>' + escapeHTML(planGroupLabel(row.group)) + '</small>' : ''}</td>
-    <td>${planDate(row.start)}</td><td>${planDate(row.finish)}</td><td>${row.progress}%</td>
-    <td>${row.status}${row.carries ? uiMarkup('<small>Qua mốc</small>') : ''}</td>
-  </tr>`).join('') || uiMarkup('<tr><td colspan="7">Không có công việc phù hợp.</td></tr>');
+  let index = 0;
+  const body = [...planPrintOutline(plan.outline)].map(({ task, row, depth }) => {
+    const indent = `style="--plan-depth:${planDepth(depth)}"`;
+    const wbs = escapeHTML(task.wbs || '—');
+    const name = escapeHTML(task.name);
+    if (!row) return `<tr class="plan-print-group">
+      <td></td><td>${wbs}</td><th scope="row" colspan="5" class="plan-print-name" ${indent}>${name}</th>
+    </tr>`;
+    return `<tr class="plan-print-task">
+      <td>${++index}</td><td>${wbs}</td><td class="plan-print-name" ${indent}>${name}</td>
+      <td>${planDate(row.start)}</td><td>${planDate(row.finish)}</td><td>${row.progress}%</td>
+      <td>${row.status}${row.carries ? uiMarkup('<small>Qua mốc</small>') : ''}</td>
+    </tr>`;
+  }).join('') || uiMarkup('<tr><td colspan="7">Không có công việc phù hợp.</td></tr>');
   return uiTemplate`<h2 id="planPrintTitle">${escapeHTML(plan.title)}</h2>
     <p class="plan-project-name">${escapeHTML(project.name)}</p>
     <dl class="plan-print-meta">

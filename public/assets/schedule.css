@@ -338,8 +338,25 @@ html.dark .gantt-toolbar-title span { color: #a9b8cc; }
 .plan-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
 .plan-filters > label:first-child { min-width: min(100%, 15rem); max-width: 100%; }
 .field-button.plan-primary { background: #174d9a; border-color: #174d9a; color: #fff; }
-.plan-task-list { display: grid; gap: .3rem; }
-.plan-task-list li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-top: 1px solid var(--field-line); }
+.plan-task-list { display: block; }
+.plan-task-row, .plan-group-heading {
+  border-top: 1px solid var(--field-line);
+  padding-inline-start: calc(var(--plan-depth, 0) * .85rem);
+}
+.plan-task-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.plan-group-heading {
+  padding-block: .55rem;
+  padding-inline-end: .45rem;
+  background: var(--field-panel);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-size: .88rem;
+}
+.plan-group-heading::marker { color: var(--field-accent); }
+.plan-wbs { display: inline-block; font-size: .75rem; margin-inline-end: .45rem; color: var(--field-accent); }
+@media (max-width: 600px) {
+  .plan-task-row, .plan-group-heading { padding-inline-start: calc(var(--plan-depth, 0) * .6rem); }
+}
 .plan-task-link { min-width: 0; padding: .55rem 0; text-align: left; font-size: .875rem; overflow-wrap: anywhere; }
 .plan-task-link small, .plan-task-status small { display: block; font-size: .72rem; }
 .plan-task-link small { margin-top: .2rem; }
@@ -357,7 +374,11 @@ html.dark .gantt-toolbar-title span { color: #a9b8cc; }
 .plan-print-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .75rem; }
 .plan-print-table th, .plan-print-table td { border: 1px solid var(--field-line); padding: .25rem .35rem; text-align: center; overflow-wrap: anywhere; vertical-align: top; }
 .plan-print-table th { font-weight: 700; }
-.plan-print-table .plan-print-name { text-align: left; }
+.plan-print-table .plan-print-name {
+  text-align: left;
+  padding-inline-start: calc(.35rem + var(--plan-depth, 0) * .65rem);
+}
+.plan-print-group { break-after: avoid; }
 .plan-print-table small { display: block; margin-top: .12rem; }
 .plan-table-scroll { overflow-x: auto; }
 
@@ -381,6 +402,7 @@ html.dark .gantt-toolbar-title span { color: #a9b8cc; }
   .plan-print-table thead { display: table-header-group; }
   .plan-print-table tbody tr { break-inside: avoid; }
   .plan-print-table th, .plan-print-table td { border-color: #000; padding: 1.6mm 1.5mm; }
+  .plan-print-table .plan-print-name { padding-inline-start: calc(1.5mm + var(--plan-depth, 0) * 2mm); }
   .plan-table-scroll { overflow: visible; }
 }
 

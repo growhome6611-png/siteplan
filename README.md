@@ -1,6 +1,10 @@
-# SitePlan Pro V3.6 · Xem tiến độ công trình
+# SitePlan Pro V3.7 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
+
+## Phân cấp hạng mục trong Kế hoạch
+
+Tab **Kế hoạch** hiển thị các hạng mục cha theo cây WBS của dự án. Bấm vào tiêu đề hạng mục để mở hoặc thu gọn nhánh. Bộ lọc theo kỳ và hạng mục vẫn quyết định các công việc được liệt kê. Giữ lại các cấp cha để chỉ rõ đường dẫn WBS, kể cả khi lọc một hạng mục con. Số công việc chỉ tính các đầu việc đáp ứng bộ lọc. Bản in có cùng thứ tự phân cấp và in cả công việc trong các nhánh đang thu gọn.
 
 ## Chế độ xem Gantt
 
