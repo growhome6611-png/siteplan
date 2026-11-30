@@ -265,7 +265,7 @@ function getTodayRows(project) {
     const start = scheduleDay(task.start);
     const finish = scheduleDay(task.finish);
     if (finish === null || start !== null && finish < start) continue;
-    const row = { task, finish, ancestors };
+    const row = { task, finish, ancestors, delay: taskDelay(task, today) };
     if (finish < today) groups.late.push(row);
     if (finish >= today && finish < today + 7) groups.due.push(row);
     if (start !== null && start <= today && finish >= today) groups.active.push(row);
@@ -277,10 +277,11 @@ function getTodayRows(project) {
 let todayOutlineKey = '';
 const todayCollapsed = new Map();
 
-function renderTodayLeaf({ task, finish }, key, indent = '') {
+function renderTodayLeaf({ task, finish, delay }, key, indent = '') {
   return uiTemplate`<li class="${indent ? 'plan-task-row' : 'field-task'}" ${indent}>
     <button class="${indent ? 'plan-task-link' : 'field-task-name'}" type="button" data-task-detail="${key}">
       <strong>${escapeHTML(task.name)}</strong><small>${escapeHTML(task.wbs)} · Hạn ${shortDay(finish)} · ${task.percentComplete}%</small>
+      ${delay ? `<small class="schedule-delay">${escapeHTML(taskDelayLabel(delay))}</small>` : ''}
     </button>
     <button type="button" class="field-button" data-go-gantt="${key}" aria-label="${escapeHTML(ui('Xem Gantt:'))} ${escapeHTML(task.name)}">Gantt</button>
   </li>`;
@@ -380,8 +381,8 @@ function clearFieldState() {
 
 function makeFieldReport(project) {
   const groups = getTodayRows(project);
-  const compactRows = (rows) => rows.slice(0, 4).map(({ task, finish }) => `<tr>
-    <td>${escapeHTML(task.wbs)} · ${escapeHTML(task.name)}</td><td>${shortDay(finish)}</td><td>${task.percentComplete}%</td></tr>`).join('');
+  const compactRows = (rows) => rows.slice(0, 4).map(({ task, finish, delay }) => `<tr>
+    <td>${escapeHTML(task.wbs)} · ${escapeHTML(task.name)}</td><td>${shortDay(finish)}</td><td>${task.percentComplete}%</td><td>${escapeHTML(taskDelayLabel(delay) || '—')}</td></tr>`).join('');
   const area = fieldEl('todayArea').selectedOptions[0]?.textContent || ui('Tất cả hạng mục');
   const diff = comparedVersions?.id === project.id ? comparedVersions : null;
   const importantChanges = diff?.changes.slice().sort((a, b) =>
@@ -391,7 +392,7 @@ function makeFieldReport(project) {
     <p class="text-sm">Ngày xem ${new Date().toLocaleDateString(siteplanLocale)} · ${escapeHTML(area)}</p>
     <p class="text-sm">Tệp ${escapeHTML(versionLabel(project))} · ${escapeHTML(project.drive ? ui('Sửa trên Drive ') + formatDateFull(project.updatedAt) : ui('Mở trên thiết bị ') + formatDateFull(project.updatedAt))}</p>
     ${todayGroupDefs.filter(([key]) => key !== 'active').map(([key, label]) => `<h3>${label} (${groups[key].length})</h3>
-      ${groups[key].length ? uiTemplate`<table><thead><tr><th>Công việc</th><th>Hạn</th><th>%</th></tr></thead><tbody>${compactRows(groups[key])}</tbody></table>` : uiMarkup('<p>Không có công việc.</p>')}
+      ${groups[key].length ? uiTemplate`<table><thead><tr><th>Công việc</th><th>Hạn</th><th>%</th><th>Trạng thái</th></tr></thead><tbody>${compactRows(groups[key])}</tbody></table>` : uiMarkup('<p>Không có công việc.</p>')}
       ${groups[key].length > 4 ? uiMarkup('<p class="text-sm">Hiển thị 4 công việc đến hạn sớm nhất.</p>') : ''}`).join('')}
     ${diff ? uiTemplate`<h3>Thay đổi so với ${escapeHTML(diff.previous)} (${importantChanges.length})</h3>
       <ul>${importantChanges.slice(0, 4).map(({ task, label }) => `<li class="text-sm">${escapeHTML(task.wbs + ' · ' + task.name + ' — ' + label)}</li>`).join('')}</ul>` : ''}`;

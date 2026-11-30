@@ -1,4 +1,6 @@
 const siteplanTranslations = {
+  "Chậm ước tính": ["Estimated delay", "预计进度滞后", "推定遅れ", "예상 진도 지연"],
+  "Số ngày chậm tính tại ngày lập theo ngày lịch. Trễ hạn tính từ ngày kết thúc. Chậm ước tính quy đổi phần % còn thiếu so với kế hoạch hôm nay ra số ngày.": ["Delays are measured in calendar days as of the report date. Overdue days count from the finish date. Estimated delay converts the shortfall against today’s planned completion into days.", "截至编制日按日历天计算滞后。逾期从计划结束日算起，预计滞后按今日计划完成率与实际完成率的差值折算。", "遅れは作成日現在の暦日数です。期限超過は終了日から、推定遅れは本日計画との差を日数換算します。", "지연은 작성일 기준 달력 일수입니다. 기한 초과는 종료일을 기준으로 하며 예상 지연은 오늘 계획 대비 부족한 진도를 일수로 환산합니다."],
   "Kế hoạch toàn dự án": ["Project-wide plan", "项目总体计划", "プロジェクト全体計画", "전체 프로젝트 계획"],
   "Toàn dự án": ["Entire project", "整个项目", "プロジェクト全体", "전체 프로젝트"],
   "Mốc tính % phải đạt": ["Target date for planned %", "计划完成率的目标日期", "計画達成率の基準日", "계획 완료율 기준일"],

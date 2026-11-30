@@ -52,6 +52,32 @@ function plannedProgress(task, start, finish, targetDay) {
   return (targetDay - start + 1) / (finish - start + 1);
 }
 
+function taskDelay(task, today) {
+  const overdue = overdueDays(task, today);
+  if (overdue) return { days: overdue, overdue: true };
+  const actual = Math.max(0, Number(task.percentComplete) || 0);
+  if (actual >= 100 || task.hasChildren || task.summary || task.milestone || task.duration === 0) return null;
+  const start = scheduleDay(task.start);
+  const finish = scheduleDay(task.finish);
+  if (start === null || finish === null || finish < start || today < start) return null;
+  const scheduledDays = finish - start + 1;
+  const elapsed = Math.min(today - start + 1, scheduledDays);
+  const shortfall = elapsed * 100 - scheduledDays * actual;
+  if (shortfall <= 0) return null;
+  return { days: Math.round(shortfall / 10) / 10, overdue: false };
+}
+
+const delayNumber = new Intl.NumberFormat(siteplanLocale, { maximumFractionDigits: 1 });
+
+function taskDelayLabel(delay) {
+  if (!delay) return '';
+  const number = delayNumber.format(delay.days || .1);
+  if (delay.overdue) return ui('Trễ hạn') + ' ' + number + ' ' + ui('ngày');
+  return ui('Chậm ước tính') + ' ' + (delay.days ? '≈' : '<') + number + ' ' + ui('ngày');
+}
+
+const delayRule = ui('Số ngày chậm tính tại ngày lập theo ngày lịch. Trễ hạn tính từ ngày kết thúc. Chậm ước tính quy đổi phần % còn thiếu so với kế hoạch hôm nay ra số ngày.');
+
 function plannedProgressText(value) {
   return value == null ? '—' : planPercentLabel.format(value);
 }
@@ -77,12 +103,13 @@ function collectPlanTasks(project, options) {
     }
     const ancestors = taskAncestors(task, byUid);
     if (options.area && !ancestors.some(ancestor => String(ancestor.uid) === options.area)) continue;
+    const delay = taskDelay(task, options.today);
     const status = progress === 100 ? ui('Hoàn thành')
-      : finish !== null && finish < options.today ? ui('Quá hạn')
+      : delay ? taskDelayLabel(delay)
       : progress > 0 ? ui('Đang tiến hành') : scheduledToday && options.period === 'active' ? ui('Theo lịch hôm nay') : ui('Chưa bắt đầu');
     const carries = options.period === 'deadline' && finish >= options.deadline;
     const requiredProgress = plannedProgress(task, start, finish, options.targetDay ?? null);
-    rows.push({ task, start, finish, progress, requiredProgress, ancestors, status, carries });
+    rows.push({ task, start, finish, progress, requiredProgress, ancestors, status, carries, delay });
   }
   return rows;
 }
@@ -145,7 +172,8 @@ function renderPlanLeaf(row, key, indent) {
       <span class="plan-task-status">
         <small>${ui('Thực tế')} <strong>${row.progress}%</strong></small>
         <small>${ui('Phải đạt')} <strong>${plannedProgressText(row.requiredProgress)}</strong></small>
-        <small>${row.carries ? ui('Qua mốc') : row.status}</small>
+        <small class="${row.delay ? 'schedule-delay' : ''}">${escapeHTML(row.status)}</small>
+        ${row.carries ? `<small>${ui('Qua mốc')}</small>` : ''}
       </span>
     </li>`;
 }
@@ -200,7 +228,7 @@ function renderPlan(project) {
   fieldEl('planCurrentTitle').textContent = plan.title;
   fieldEl('planLunarNewYear').disabled = scheduleDay('2027-02-06') <= plan.today;
   fieldEl('planSummary').textContent = plan.periodText + ' · ' + rows.length + ui(' công việc');
-  fieldEl('planRule').textContent = plan.rule;
+  fieldEl('planRule').textContent = plan.rule + ' ' + delayRule;
   fieldEl('planTargetDateWrap').classList.toggle('hidden', fieldEl('planTarget').value !== 'custom');
   fieldEl('planTargetSummary').textContent = plan.targetDay === null
     ? ui('Chọn ngày để tính % phải đạt.')
@@ -226,7 +254,7 @@ function printPlanMarkup(project, plan) {
     return `<tr class="plan-print-task">
       <td>${++index}</td><td>${wbs}</td><td class="plan-print-name" ${indent}>${name}</td>
       <td>${planDate(row.start)}</td><td>${planDate(row.finish)}</td><td>${row.progress}%</td>
-      <td>${plannedProgressText(row.requiredProgress)}</td><td>${row.status}${row.carries ? uiMarkup('<small>Qua mốc</small>') : ''}</td>
+      <td>${plannedProgressText(row.requiredProgress)}</td><td class="${row.delay ? 'schedule-delay' : ''}">${escapeHTML(row.status)}${row.carries ? uiMarkup('<small>Qua mốc</small>') : ''}</td>
     </tr>`;
   }).join('') || uiMarkup('<tr><td colspan="8">Không có công việc phù hợp.</td></tr>');
   return uiTemplate`<h2 id="planPrintTitle">${escapeHTML(plan.title)}</h2>
@@ -239,7 +267,7 @@ function printPlanMarkup(project, plan) {
       <div><dt>Mốc tính %</dt><dd>${planDate(plan.targetDay)}</dd></div>
       <div class="plan-source"><dt>Nguồn tiến độ</dt><dd>${escapeHTML(versionLabel(project))}</dd></div>
     </dl>
-    <p class="plan-print-rule">${escapeHTML(plan.rule)} ${escapeHTML(planTargetRule)}</p>
+    <p class="plan-print-rule">${escapeHTML(plan.rule)} ${escapeHTML(planTargetRule)} ${escapeHTML(delayRule)}</p>
     <div class="plan-table-scroll"><table class="plan-print-table">
       <colgroup><col style="width:5%"><col style="width:9%"><col style="width:32%"><col style="width:11%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:14%"></colgroup>
       <thead><tr><th>STT</th><th>WBS</th><th>Công việc / Hạng mục</th><th>Bắt đầu</th><th>Kết thúc</th><th class="plan-print-percent"><span>Thực tế</span><span>%</span></th><th class="plan-print-percent"><span>Phải đạt</span><span>%</span></th><th>Trạng thái</th></tr></thead>

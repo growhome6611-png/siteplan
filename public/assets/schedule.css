@@ -443,3 +443,10 @@ html.dark .gantt-toolbar-title span { color: #a9b8cc; }
 
 #siteplanLanguage { color: var(--field-text); max-width: 8.1rem; }
 html:not([lang="vi"]) .gantt-board .gantt-head [lang="zh-Hans"] { display: none; }
+
+.plan-task-status { max-width: 44%; }
+.schedule-delay { color: #92400e; font-weight: 700; }
+.dark .schedule-delay { color: #fde68a; }
+@media print {
+  .schedule-delay, .dark .schedule-delay { color: #000; }
+}

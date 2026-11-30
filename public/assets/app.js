@@ -205,15 +205,13 @@ function parseMSProjectDuration(durStr, startDate, finishDate, minutesPerDay = 4
   return 0;
 }
 
-function isTaskDelayed(task) {
-  if (task.percentComplete >= 100) return false;
-  const finish = parseFlexibleDate(task.finish);
-  if (!finish) return false;
-  const todayEnd = new Date();
-  todayEnd.setHours(0, 0, 0, 0);
-  const finishDay = new Date(finish);
-  finishDay.setHours(0, 0, 0, 0);
-  return finishDay < todayEnd;
+function overdueDays(task, today) {
+  const finish = scheduleDay(task.finish);
+  return task.percentComplete >= 100 || finish === null ? 0 : Math.max(0, today - finish);
+}
+
+function isTaskDelayed(task, today) {
+  return overdueDays(task, today) > 0;
 }
 
 function isTaskInProgress(task) {
@@ -627,13 +625,14 @@ function getFilteredTasks() {
   const parentMap = new Map();
   project.tasks.forEach((t) => parentMap.set(t.uid, t.parentUid));
 
+  const today = constructionToday();
   const matchesCondition = (task) => {
     if (q) {
       const hay = `${task.wbs} ${task.name} ${task.notes}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (filter === 'inprogress') return isTaskInProgress(task);
-    if (filter === 'delayed') return isTaskDelayed(task);
+    if (filter === 'delayed') return isTaskDelayed(task, today);
     if (filter === 'critical') return task.critical;
     if (filter === 'completed') return task.percentComplete >= 100;
     return true;
@@ -679,9 +678,10 @@ function updateFilterCounts() {
   let critical = 0;
   let completed = 0;
 
+  const today = constructionToday();
   tasks.forEach((t) => {
     if (isTaskInProgress(t)) inprogress++;
-    if (isTaskDelayed(t)) delayed++;
+    if (isTaskDelayed(t, today)) delayed++;
     if (t.critical) critical++;
     if (t.percentComplete >= 100) completed++;
   });
@@ -804,8 +804,9 @@ function renderWBSList(tasks) {
   }
   noResult.classList.add('hidden');
 
+  const today = constructionToday();
   const html = tasks.map((task) => {
-    const delayed = isTaskDelayed(task);
+    const delay = taskDelay(task, today);
     const isDone = task.percentComplete >= 100;
     const isCollapsed = AppState.collapsedIds.has(task.uid);
     const indentPx = Math.min(36, (task.outlineLevel - 1) * 14);
@@ -815,7 +816,7 @@ function renderWBSList(tasks) {
     let cardBorder = 'border-slate-200 dark:border-slate-800';
     if (isDone) {
       progressColor = 'bg-emerald-500';
-    } else if (delayed) {
+    } else if (delay) {
       progressColor = 'bg-amber-500';
       cardBorder = 'border-amber-300 dark:border-amber-800/80';
     } else if (task.critical) {
@@ -857,8 +858,8 @@ function renderWBSList(tasks) {
                   : ''
               }
               ${
-                delayed
-                  ? uiTemplate`<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-extrabold uppercase">Trễ hạn</span>`
+                delay
+                  ? `<span data-task-delay class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-extrabold uppercase">${escapeHTML(taskDelayLabel(delay))}</span>`
                   : ''
               }
               ${
@@ -929,7 +930,10 @@ function openTaskDetail(uid) {
   document.getElementById('detailIds').textContent = `ID #${task.id} (UID: ${task.uid})`;
 
   document.getElementById('detailCriticalBadge').classList.toggle('hidden', !task.critical);
-  document.getElementById('detailDelayedBadge').classList.toggle('hidden', !isTaskDelayed(task));
+  const delay = taskDelay(task, constructionToday());
+  const delayBadge = document.getElementById('detailDelayedBadge');
+  delayBadge.textContent = taskDelayLabel(delay);
+  delayBadge.classList.toggle('hidden', !delay);
   document.getElementById('detailSummaryBadge').classList.toggle('hidden', !task.hasChildren);
 
   // Hiển thị công việc tiền nhiệm (Predecessors)

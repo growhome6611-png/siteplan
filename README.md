@@ -1,4 +1,4 @@
-# SitePlan Pro V3.10 · Xem tiến độ công trình
+# SitePlan Pro V3.11 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -22,6 +22,12 @@ Tab **Kế hoạch** hiển thị các hạng mục cha theo cây WBS của dự
 ## Ngôn ngữ giao diện
 
 Chọn Tiếng Việt, English, 简体中文, 日本語 hoặc 한국어 trong danh sách cạnh nút Google Drive. Ứng dụng tải lại giao diện và ghi nhớ lựa chọn trên thiết bị. Tên dự án, công việc, nguồn lực, nội dung ghi chú do người dùng nhập và dữ liệu mẫu giữ nguyên ngôn ngữ gốc.
+
+## Cảnh báo số ngày chậm
+
+- **Trễ hạn N ngày** tính theo số ngày lịch đã qua kể từ ngày kết thúc của công việc chưa hoàn thành.
+- **Chậm ước tính ≈N ngày** áp dụng cho công việc chi tiết còn trong hạn, khi % thực tế thấp hơn % phải đạt đến hết hôm nay. Số ngày tương đương được tính theo tỷ lệ tiến độ đều trên khoảng ngày bắt đầu–kết thúc. Ví dụ kế hoạch 10 ngày, đến hết ngày thứ 6 đã làm 30% thì chậm khoảng 3 ngày. Phép tính không dùng lịch nghỉ hoặc khối lượng thi công từng ngày.
+- Cảnh báo trong kế hoạch và PDF lấy ngày lập làm chuẩn. Mốc tính **Phải đạt** có thể ở tương lai và chỉ dùng để xem mục tiêu của ngày đó.
 
 ## Xem và tra cứu tiến độ
 
