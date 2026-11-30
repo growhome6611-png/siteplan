@@ -19,6 +19,7 @@
   <script defer src="/assets/field.js"></script>
   <link rel="stylesheet" href="/assets/schedule.css" />
   <style id="chartPrintSheet" media="not all">@page { size: A4 landscape; margin: 10mm; }</style>
+  <script defer src="/assets/progress.js"></script>
   <script defer src="/assets/drive.js"></script>
   <style>
     * {
@@ -129,6 +130,12 @@
         </button>
         <button id="installApp" type="button" class="drive-link rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Cài ứng dụng</button>
       </div>
+      <div id="progressToolbar" class="hidden mt-2 flex flex-wrap items-center gap-2">
+        <button id="progressRefresh" type="button" class="field-button">Đồng bộ</button>
+        <button id="progressMode" type="button" class="field-button" title="Google sẽ yêu cầu cấp quyền ghi Drive để lưu bản cập nhật" hidden>Bật cập nhật</button>
+        <span id="progressStatus" class="text-xs text-slate-600 dark:text-slate-300" role="status"></span>
+      </div>
+
       <!-- Dòng 2: Thanh tổng hợp tiến độ dự án (Hiện khi đã load dự án) -->
       <div id="projectSummaryBar" class="hidden mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
         <div class="flex items-center justify-between text-xs mb-1">
@@ -406,6 +413,14 @@
           </div>
         </div>
 
+        <div id="progressTask" class="field-card" hidden>
+          <p id="progressTaskLatest" class="text-xs"></p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button id="progressEdit" type="button" class="field-button" hidden>Cập nhật công việc</button>
+            <button id="progressHistory" type="button" class="field-button" hidden>Lịch sử cập nhật</button>
+          </div>
+        </div>
+
         <!-- Công việc tiền nhiệm (Predecessors) -->
         <div>
           <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Công việc tiền nhiệm (Predecessors)</h4>
@@ -488,6 +503,39 @@
     </div>
     <ul id="driveFiles" class="space-y-2" aria-label="File tiến độ trong thư mục"></ul>
     <p class="mt-3 text-xs"><a href="/privacy.html" class="font-semibold text-blue-700 dark:text-blue-300">Dữ liệu và điều khoản</a></p>
+  </dialog>
+  <dialog id="progressDialog" class="field-dialog" aria-labelledby="progressDialogTitle">
+    <h2 id="progressDialogTitle" class="text-lg font-extrabold">Cập nhật công việc</h2>
+    <p id="progressEditName" class="mt-1 text-sm"></p>
+    <form id="progressForm" class="mt-3 space-y-3">
+      <label class="block text-sm font-semibold">Tên công việc
+        <input id="progressTaskName" class="field-button mt-1 block w-full text-base" maxlength="180" required />
+      </label>
+      <label class="block text-sm font-semibold">Hoàn thành (%)
+        <input id="progressPercent" class="field-button mt-1 block w-full text-base" type="number" min="0" max="100" step="1" required />
+      </label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="min-w-0 text-sm font-semibold">Bắt đầu<input id="progressStart" class="field-button mt-1 block w-full text-base" type="date" /></label>
+        <label class="min-w-0 text-sm font-semibold">Kết thúc<input id="progressFinish" class="field-button mt-1 block w-full text-base" type="date" /></label>
+      </div>
+      <label class="block text-sm font-semibold">Ghi chú
+        <textarea id="progressNotes" class="field-button mt-1 block w-full text-base" rows="3" maxlength="1000"></textarea>
+      </label>
+      <label class="block text-sm font-semibold">Tên hiển thị (tùy chọn)
+        <input id="progressAuthor" class="field-button mt-1 block w-full text-base" type="text" maxlength="60" autocomplete="off" />
+      </label>
+      <p class="text-xs">Lưu thay đổi vào Drive. Ngày sửa dùng để theo dõi trên app.</p>
+      <p id="progressFormStatus" class="text-sm" role="status"></p>
+      <div class="flex gap-2">
+        <button id="progressSave" type="submit" class="field-button">Lưu và đồng bộ</button>
+        <button id="progressCancel" type="button" class="field-button">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="progressHistoryDialog" class="field-dialog" aria-labelledby="progressHistoryTitle">
+    <h2 id="progressHistoryTitle" class="text-lg font-extrabold">Lịch sử cập nhật</h2>
+    <div id="progressHistoryRows" class="mt-3 space-y-2"></div>
+    <form method="dialog" class="mt-4"><button class="field-button">Đóng</button></form>
   </dialog>
   <dialog id="compareDialog" aria-labelledby="compareTitle" class="field-dialog">
     <h2 id="compareTitle" class="text-lg font-extrabold">So sánh hai bản tiến độ</h2>

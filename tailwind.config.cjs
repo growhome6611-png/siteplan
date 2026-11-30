@@ -1,6 +1,6 @@
 module.exports = {
   darkMode: 'class',
-  content: ['./public/*.html', './public/assets/app.js', './public/assets/drive.js', './public/assets/field.js'],
+  content: ['./public/*.html', './public/assets/app.js', './public/assets/drive.js', './public/assets/field.js', './public/assets/progress.js'],
   theme: {
     extend: {
       fontFamily: { sans: ['system-ui', 'sans-serif'] }

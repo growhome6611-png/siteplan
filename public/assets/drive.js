@@ -1,6 +1,7 @@
 (() => {
   const config = window.SITEPLAN_CONFIG || {};
   const scope = 'https://www.googleapis.com/auth/drive.readonly';
+  const writeScope = 'https://www.googleapis.com/auth/drive';
   const idPattern = /^[A-Za-z0-9_-]{1,256}$/;
   const folderMime = 'application/vnd.google-apps.folder';
   const filePattern = /\.(mpp|xml|xlsx?|csv)$/i;
@@ -13,6 +14,9 @@
   const fileList = el('driveFiles');
   let apiSession;
   let client;
+  let editorSession;
+  let editorTimer;
+  let requestingWriter = false;
   let identityScript;
   let pendingCredential = false;
   let action;
@@ -22,7 +26,7 @@
   const search = new URLSearchParams(location.search);
   const sharedFolder = search.get('folder');
   const sharedKey = search.get('resourcekey');
-  const driveFields = 'id,name,mimeType,modifiedTime,resourceKey,size,md5Checksum,version,capabilities(canDownload)';
+  const driveFields = 'id,name,mimeType,modifiedTime,resourceKey,size,md5Checksum,version,capabilities(canDownload,canEdit)';
   let pendingUpdate;
   let updateCheck;
   let rememberedFolder = '';
@@ -82,6 +86,7 @@
     action?.abort();
     action = null;
     apiSession = null;
+    stopEditing();
     updateCheck?.abort();
     pendingUpdate = null;
     clearTimeout(expiryTimer);
@@ -153,6 +158,59 @@
     }
   }
 
+  function stopEditing() {
+    editorSession = undefined;
+    clearTimeout(editorTimer);
+    document.dispatchEvent(new Event('siteplan:editor'));
+  }
+
+  function requestEditing(project) {
+    if (editorSession) return stopEditing();
+    if (!apiSession?.user || !window.google?.accounts?.oauth2 || requestingWriter) return;
+    const session = apiSession;
+    requestingWriter = true;
+    try {
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: config.googleClientId,
+        scope: writeScope,
+        include_granted_scopes: false,
+        login_hint: session.user.emailAddress,
+        callback: async (response) => {
+          try {
+            if (apiSession !== session) return;
+            if (!response.access_token || !String(response.scope || '').split(/\s+/).includes(writeScope)) {
+              throw new Error('Google chưa cấp quyền ghi Drive.');
+            }
+            const userInfo = await (await driveFetch('about', { fields: 'user(emailAddress,permissionId)' },
+              [], undefined, { token: response.access_token })).json();
+            const user = userInfo.user;
+            if (apiSession !== session || project !== AppState.currentProject) return;
+            const field = session.user.permissionId ? 'permissionId' : 'emailAddress';
+            if (!user?.[field] || user[field] !== session.user[field]) {
+              throw new Error('Hãy chọn đúng tài khoản Google đang dùng để xem.');
+            }
+            editorSession = { token: response.access_token };
+            editorTimer = setTimeout(stopEditing, Math.max(1, (Number(response.expires_in) || 3600) - 30) * 1000);
+            document.dispatchEvent(new Event('siteplan:editor'));
+            showToast('Đã bật cập nhật trên thiết bị này.', 'success');
+          } catch (error) {
+            if (apiSession === session) showToast(error.message, 'error');
+          } finally {
+            requestingWriter = false;
+          }
+        },
+        error_callback: () => {
+          requestingWriter = false;
+          showToast('Chưa bật được cập nhật. Kiểm tra cửa sổ đăng nhập Google.', 'error');
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: '' });
+    } catch {
+      requestingWriter = false;
+      showToast('Chưa mở được cửa sổ cấp quyền Google.', 'error');
+    }
+  }
+
   async function receiveToken(response) {
     pendingCredential = false;
     if (!response.access_token || !String(response.scope ?? '').split(/\s+/).includes(scope)) {
@@ -167,8 +225,9 @@
     el('driveAccount').textContent = 'Đã kết nối Google Drive';
     updateControls();
     try {
-      const info = await (await driveFetch('about', { fields: 'user(emailAddress,displayName)' })).json();
+      const info = await (await driveFetch('about', { fields: 'user(emailAddress,displayName,permissionId)' })).json();
       if (apiSession !== session) return;
+      session.user = info.user;
       el('driveAccount').textContent = info.user?.emailAddress || info.user?.displayName || 'Đã kết nối Google Drive';
     } catch (error) {
       if (apiSession !== session) return;
@@ -181,14 +240,20 @@
     }
   }
 
-  async function driveFetch(path, params, refs = [], signal) {
-    if (!apiSession) throw new Error('Hãy đăng nhập Google để mở thư mục.');
-    const headers = { Authorization: 'Bearer ' + apiSession.token };
+  async function driveFetch(path, params, refs = [], signal, options = {}) {
+    const token = options.token || apiSession?.token;
+    if (!token) throw new Error('Hãy đăng nhập Google để mở thư mục.');
+    const headers = { Authorization: 'Bearer ' + token };
+    if (options.body) headers['Content-Type'] = 'application/json';
     const keys = refs.filter(({ id, key }) => idPattern.test(id || '') && idPattern.test(key || ''));
     if (keys.length) headers['X-Goog-Drive-Resource-Keys'] = keys.map(({ id, key }) => id + '/' + key).join(',');
     const url = new URL('https://www.googleapis.com/drive/v3/' + path);
     url.search = new URLSearchParams(params).toString();
-    const response = await fetch(url, { headers, cache: 'no-store', signal });
+    const response = await fetch(url, {
+      headers, cache: 'no-store', signal,
+      method: options.method || 'GET',
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
     if (response.ok) return response;
     const body = await response.json().catch(() => ({}));
     const reason = body.error?.errors?.[0]?.reason;
@@ -230,12 +295,15 @@
   async function readFolderFiles(path, signal) {
     const folder = path.at(-1);
     const options = { supportsAllDrives: 'true' };
-    const folderParams = { ...options, fields: 'id,name,mimeType,driveId,trashed,resourceKey' };
+    const folderParams = { ...options, fields: 'id,name,mimeType,driveId,trashed,resourceKey,capabilities(canAddChildren)' };
     const metadata = await (await driveFetch('files/' + folder.id, folderParams, path, signal)).json();
     if (metadata.mimeType !== folderMime || metadata.trashed) {
       throw new Error('Link này không trỏ tới thư mục Google Drive đang sử dụng.');
     }
-    const resolvedPath = [...path.slice(0, -1), { id: folder.id, key: metadata.resourceKey || folder.key }];
+    const resolvedPath = [...path.slice(0, -1), {
+      id: folder.id, key: metadata.resourceKey || folder.key,
+      driveId: metadata.driveId, canAddChildren: metadata.capabilities?.canAddChildren === true
+    }];
     const params = {
       ...options,
       includeItemsFromAllDrives: 'true',
@@ -451,6 +519,22 @@
   dialog.addEventListener('close', () => {
     action?.abort();
     if (action) endAction(action);
+  });
+  connectProgressSync({
+    read: driveFetch,
+    write(path, params, refs, signal, body) {
+      if (!editorSession) throw new Error('Hãy bật cập nhật trước khi lưu.');
+      return driveFetch(path, params, refs, signal, { token: editorSession.token, method: body ? 'POST' : 'GET', body })
+        .catch((error) => {
+          if (error.status === 401) stopEditing();
+          throw error;
+        });
+    },
+    writerActive: () => Boolean(editorSession),
+    user: () => apiSession?.user,
+    requestEditing,
+    readError: (error) => { if (error.status === 401) handleError(error); },
+    validId: (id) => typeof id === 'string' && idPattern.test(id)
   });
   updateControls();
   if (config.googleClientId && (hasSharedFolder || autoOpenLatest)) el('driveOpen').click();

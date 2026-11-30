@@ -135,7 +135,7 @@ function parseFlexibleDate(val) {
 
   // Định dạng ISO của MS Project: 2026-11-29T08:00:00
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-    const d = new Date(str);
+    const d = new Date(str.length === 10 ? str + 'T00:00:00' : str);
     if (!isNaN(d.getTime())) return d;
   }
 
@@ -173,7 +173,7 @@ function formatDateFull(dateStr) {
   const yyyy = d.getFullYear();
   const hh = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm}/${yyyy} (${hh}:${min})`;
+  return `${dd}/${mm}/${yyyy}` + (typeof dateStr === 'string' && dateStr.length === 10 ? '' : ` (${hh}:${min})`);
 }
 
 // Chuyển đổi Duration chuẩn ISO 8601 của MS Project (VD: PT80H0M0S -> 10 ngày)
@@ -890,6 +890,7 @@ function openTaskDetail(uid) {
   if (!project) return;
   const task = project.tasks.find((t) => t.uid === uid);
   if (!task) return;
+  AppState.detailUid = uid;
 
   document.getElementById('detailWbs').textContent = `WBS ${task.wbs}`;
   document.getElementById('detailName').textContent = task.name;
@@ -933,6 +934,8 @@ function openTaskDetail(uid) {
   const notesEl = document.getElementById('detailNotes');
   notesEl.textContent = task.notes || (project.sourceType.startsWith('MS Project MPP') ? 'Mở bản Microsoft Project XML để xem ghi chú.' : 'Không có ghi chú kỹ thuật cho hạng mục này.');
 
+  document.dispatchEvent(new Event('siteplan:detail'));
+
   // Mở hiệu ứng Bottom Sheet
   const modal = document.getElementById('taskDetailModal');
   const backdrop = document.getElementById('taskDetailBackdrop');
@@ -945,12 +948,15 @@ function openTaskDetail(uid) {
 }
 
 function closeTaskDetail() {
+  AppState.detailUid = null;
   const modal = document.getElementById('taskDetailModal');
   const backdrop = document.getElementById('taskDetailBackdrop');
   const panel = document.getElementById('taskDetailPanel');
   backdrop.classList.add('opacity-0');
   panel.classList.add('translate-y-full');
-  setTimeout(() => modal.classList.add('hidden'), 280);
+  setTimeout(() => {
+    if (!AppState.detailUid) modal.classList.add('hidden');
+  }, 280);
 }
 
 async function refreshRecentProjectsUI() {
@@ -1037,6 +1043,8 @@ async function loadProjectIntoApp(project, saveToDB = true) {
   clearFieldState();
   document.getElementById('driveUpdateBadge').classList.add('hidden');
   AppState.currentProject = project;
+  closeTaskDetail();
+  document.dispatchEvent(new Event('siteplan:project'));
   AppState.collapsedIds.clear();
   AppState.allCollapsed = false;
   AppState.filter = 'all';
@@ -1115,6 +1123,8 @@ async function readSchedule(file, signal) {
 function clearDriveProject() {
   if (!AppState.currentProject?.drive) return;
   AppState.currentProject = null;
+  AppState.detailUid = null;
+  document.dispatchEvent(new Event('siteplan:project'));
   clearFieldState();
   document.getElementById('driveUpdateBadge').classList.add('hidden');
   for (const id of ['projectSummaryBar', 'filterSection', 'tabBar', 'listViewSection', 'ganttViewSection', 'todaySection', 'resourcesSection']) {
