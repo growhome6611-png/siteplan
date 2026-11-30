@@ -1,4 +1,4 @@
-# SitePlan Pro V3.1 · Xem tiến độ công trình
+# SitePlan Pro V3.2 · Xem tiến độ công trình
 
 Ứng dụng web cài từ trình duyệt trên Android và iPhone. Đọc Microsoft Project MPP (định dạng MPP14, Project 2010 trở lên), Microsoft Project XML, XLSX, XLS và CSV. Tệp tối đa 30 MB. Tệp được xử lý trên thiết bị.
 
@@ -41,13 +41,13 @@ Khi hai người sửa các trường khác nhau, app giữ cả hai. Nếu sử
 
 1. Trong [Google Cloud Console](https://console.cloud.google.com/), tạo/chọn một dự án và bật **Google Drive API**. Trong **Google Auth Platform**, cấu hình **Branding**, **Audience** và thêm phạm vi `https://www.googleapis.com/auth/drive.readonly` cho người xem và `https://www.googleapis.com/auth/drive` cho chế độ **Bật cập nhật** trong **Data Access**. Google chỉ yêu cầu quyền ghi khi người được phép chọn bật chế độ cập nhật.
 2. Trong **Clients**, tạo OAuth Client ID loại **Web application**. Thêm địa chỉ gốc HTTPS của ứng dụng, ví dụ `https://ten-du-an.vercel.app`, vào **Authorized JavaScript origins**. Nhập phần gốc, không thêm đường dẫn hoặc dấu / cuối. Luồng đăng nhập bật cửa sổ Google dùng OAuth Client ID, không cần nhập Client Secret vào app.
-3. Tại **Vercel → Project → Settings → Environment Variables**, thêm `GOOGLE_CLIENT_ID` với OAuth Client ID vừa tạo. Có thể thêm `GOOGLE_DRIVE_FOLDER` bằng URL hoặc ID thư mục tiến độ mặc định. Chọn môi trường Production và deploy lại để áp dụng biến.
+3. Bản V3.2 đã tích hợp OAuth Client ID do người quản trị cung cấp. Người dùng có thể bấm **Đăng nhập Google** mà không cần nhập ID. Nếu cần đổi sang một OAuth client khác, đặt biến GOOGLE_CLIENT_ID trên Vercel rồi triển khai lại. Có thể đặt GOOGLE_DRIVE_FOLDER bằng URL hoặc ID thư mục tiến độ mặc định.
 4. Nếu nhóm dùng Gmail cá nhân, chọn **External** và thêm từng Gmail vào **Test users** khi chạy thử. Chế độ Testing giới hạn tối đa 100 tài khoản thử và quyền thử hết hạn sau 7 ngày. Nếu cả nhóm thuộc cùng một Google Workspace, có thể dùng **Internal** theo chính sách quản trị. Khi mở rộng cho người dùng bên ngoài, Google có thể yêu cầu xác minh ứng dụng và tên miền do các quyền Drive này thuộc nhóm hạn chế. Có thể dùng trang `/privacy.html` làm cơ sở công bố chính sách dữ liệu. Kiểm tra chính sách Google trước khi phát hành Production.
 5. Mở URL Vercel, chọn **Google Drive → Đăng nhập Google** và dùng Gmail được chia sẻ. Nếu trình duyệt trong ứng dụng nhắn tin chặn đăng nhập, mở link bằng Chrome hoặc Safari. Mỗi phiên được cấp có thời hạn, lần sau có thể phải chọn tài khoản lại.
 
 Tham chiếu cấu hình [Google OAuth](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid), [quyền Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [nhóm người dùng Google OAuth](https://support.google.com/cloud/answer/15549945) và [biến môi trường Vercel](https://vercel.com/docs/environment-variables).
 
-Có thể thử cấu hình ngay trong app. Vào **Google Drive → Cấu hình đăng nhập Google trên thiết bị**, dùng đúng địa chỉ app hiện trong mục này cho **Authorized JavaScript origins**, dán **OAuth Client ID** và lưu. Cấu hình thử áp dụng cho trình duyệt hiện tại. Để các máy dùng chung, thêm biến GOOGLE_CLIENT_ID trên Vercel cho đúng môi trường rồi triển khai lại.
+Với OAuth Client ID đã tích hợp, hãy kiểm tra địa chỉ Vercel thực tế đã được thêm vào **Authorized JavaScript origins** của đúng OAuth client. Nếu ứng dụng Google còn ở chế độ Testing, thêm Gmail của nhóm vào danh sách Test users.
 
 ## 3. Cách đưa tiến độ xuống công trường
 
